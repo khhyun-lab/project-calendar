@@ -1,26 +1,98 @@
-import 'dart:ui';
-import 'package:flutter/material.dart';
+import 'dart:async';
 
-import '../models/schedule_color.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/cupertino.dart';
+
+import '../widgets/app_glass.dart';
+
 import '../stores/schedule_store.dart';
+import '../stores/day_view_store.dart';
 import '../widgets/circular_schedule.dart';
+import '../features/life_plan/life_plan.dart';
+import '../features/life_plan/life_plan_store.dart';
+import '../features/life_plan/life_plan_sheet.dart';
+import '../widgets/schedule_editor_sheet.dart';
+import '../widgets/schedule_list.dart';
+import '../theme/app_style.dart';
 
 class DayScreen extends StatefulWidget {
   final ScheduleStore store;
 
-  const DayScreen({super.key, required this.store});
+  const DayScreen({
+    super.key,
+    required this.store,
+    this.viewStore,
+    this.active = true,
+  });
+  final DayViewStore? viewStore;
+
+  /// False while another tab is showing; the clock stops to save battery.
+  final bool active;
 
   @override
   State<DayScreen> createState() => _DayScreenState();
 }
 
-class _DayScreenState extends State<DayScreen> {
+class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
+  final _clock = ValueNotifier<DateTime>(DateTime.now());
+  Timer? _clockTimer;
   DateTime _selectedDay = DateTime.now();
+  DateTime _today = DateUtils.dateOnly(DateTime.now());
+  bool _foreground = true;
+  late final DayViewStore _views = widget.viewStore ?? DayViewStore.instance;
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_refresh);
+    LifePlanStore.instance.addListener(_refresh);
+    _views.addListener(_refresh);
+    WidgetsBinding.instance.addObserver(this);
+    _startClock();
+  }
+
+  void _startClock() {
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    _clock.value = DateTime.now();
+    if (!widget.active || !_foreground) return;
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final now = DateTime.now();
+      _clock.value = now;
+      _followMidnight(now);
+    });
+  }
+
+  /// If the user was looking at today when the date changed, follow it.
+  void _followMidnight(DateTime now) {
+    if (DateUtils.isSameDay(_today, now)) return;
+    final wasToday = DateUtils.isSameDay(_selectedDay, _today);
+    setState(() {
+      _today = DateUtils.dateOnly(now);
+      if (wasToday) _selectedDay = now;
+    });
+  }
+
+  @override
+  void didUpdateWidget(DayScreen old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _startClock();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      final now = DateTime.now();
+      if (!DateUtils.isSameDay(_today, now)) {
+        // Reopened on a later day: start from the new today.
+        setState(() {
+          _today = DateUtils.dateOnly(now);
+          _selectedDay = now;
+        });
+      }
+    }
+    _startClock();
   }
 
   void _refresh() {
@@ -29,7 +101,12 @@ class _DayScreenState extends State<DayScreen> {
 
   @override
   void dispose() {
+    _clockTimer?.cancel();
+    _clock.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     widget.store.removeListener(_refresh);
+    LifePlanStore.instance.removeListener(_refresh);
+    _views.removeListener(_refresh);
     super.dispose();
   }
 
@@ -48,6 +125,34 @@ class _DayScreenState extends State<DayScreen> {
         '${date.minute.toString().padLeft(2, '0')}';
   }
 
+  Future<void> _showLifePlan() async {
+    final slot = await LifePlanSheet.show(
+      context,
+      _selectedDay,
+      widget.store.schedules,
+      LifePlanStore.instance,
+    );
+    if (!mounted || slot == null) return;
+    final result = await ScheduleEditorSheet.show(
+      context,
+      day: slot.start,
+      initialStart: slot.start,
+      initialEnd: slot.start.add(const Duration(hours: 1)),
+    );
+    if (result != null && mounted) widget.store.saveSchedule(result);
+  }
+
+  Future<void> _setView(DayScheduleView view) async {
+    try {
+      await _views.save(view);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('보기 방식을 저장하지 못했어요')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rangeStart = DateTime(
@@ -63,280 +168,201 @@ class _DayScreenState extends State<DayScreen> {
     );
 
     final schedules = widget.store.getSchedulesForDay(_selectedDay);
+    final life = LifePlanStore.instance;
+    final plan = LifePlanner.forDay(
+      _selectedDay,
+      widget.store.schedules,
+      life.settings,
+    );
 
     return Scaffold(
-      body: Stack(
-        children: [
-          // 배경: 은은한 앰비언트 그라데이션
-          Positioned.fill(
-            child: Container(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFFE5EEFB),
-                    Color(0xFFEDE8F7),
-                    Color(0xFFF4F6F9),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          SafeArea(
-            child: ListView(
-              // 하단 플로팅 탭 바(높이 70px)에 가려지지 않도록 120px 여유 하단 패딩 확보!
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 120),
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+      backgroundColor: Colors.transparent,
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 120),
+          children: [
+            Row(
               children: [
-                // 1. 날짜 이동 헤더
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          '${_selectedDay.year}년 ${_selectedDay.month}월 ${_selectedDay.day}일',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: Color(0xFF1C1C1E),
-                            letterSpacing: -0.5,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.chevron_left, size: 22, color: Color(0xFF007AFF)),
-                          onPressed: () => _changeDay(-1),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.chevron_right, size: 22, color: Color(0xFF007AFF)),
-                          onPressed: () => _changeDay(1),
-                        ),
-                      ],
-                    ),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.65),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              width: 0.7,
-                            ),
-                          ),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              setState(() {
-                                _selectedDay = DateTime.now();
-                              });
-                            },
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                              child: Text(
-                                '오늘',
-                                style: TextStyle(
-                                  color: Color(0xFF007AFF),
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 14),
-
-                // 2. 반투명 글래스 원형 차트 보드
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(24),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.58),
-                        borderRadius: BorderRadius.circular(24),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.85),
-                          width: 0.8,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.04),
-                            blurRadius: 20,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: CircularSchedule(
-                        rangeStart: rangeStart,
-                        rangeEnd: rangeEnd,
-                        schedules: schedules,
+                Expanded(
+                  child: ValueListenableBuilder<DateTime>(
+                    valueListenable: _clock,
+                    builder: (context, now, _) => Text(
+                      DateUtils.isSameDay(now, _selectedDay)
+                          ? '오늘 · ${_formatTime(now)}'
+                          : '${_selectedDay.year}년',
+                      style: const TextStyle(
+                        fontSize: 15,
+                        color: AppColors.secondaryLabel,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
                 ),
-
-                const SizedBox(height: 24),
-
-                // 3. 일정 목록 헤더
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    '등록된 일정 (${schedules.length})',
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF1C1C1E),
-                      letterSpacing: -0.4,
-                    ),
+                if (!DateUtils.isSameDay(_selectedDay, DateTime.now()))
+                  CupertinoButton(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    onPressed: () =>
+                        setState(() => _selectedDay = DateTime.now()),
+                    child: const Text('오늘', style: TextStyle(fontSize: 17)),
                   ),
+                IconButton(
+                  tooltip: '이전 날짜',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    CupertinoIcons.chevron_back,
+                    size: 20,
+                    color: AppColors.accent,
+                  ),
+                  onPressed: () => _changeDay(-1),
                 ),
-
-                const SizedBox(height: 10),
-
-                if (schedules.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 30),
-                    child: Center(
-                      child: Text(
-                        '등록된 일정이 없습니다.',
-                        style: TextStyle(
-                          color: Color(0xFF8E8E93),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ),
+                IconButton(
+                  tooltip: '다음 날짜',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 20,
+                    color: AppColors.accent,
                   ),
-
-                // 4. 반투명 글래스 일정 목록 카드들 (스크롤 시 끝까지 온전히 보임!)
-                ...schedules.map((schedule) {
-                  final nextDay = !DateUtils.isSameDay(
-                    schedule.startTime,
-                    schedule.endTime,
-                  );
-
-                  final colorIndex = schedule.colorIndex.clamp(
-                    0,
-                    ScheduleColor.colors.length - 1,
-                  );
-
-                  final isOffDay = schedule.startTime.hour == 0 &&
-                      schedule.startTime.minute == 0 &&
-                      schedule.endTime.hour == 23 &&
-                      schedule.endTime.minute == 59;
-
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(18),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.62),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.8),
-                              width: 0.8,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.03),
-                                blurRadius: 12,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                          child: Row(
-                            children: [
-                              // 컬러 바
-                              Container(
-                                width: 4.5,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: ScheduleColor.colors[colorIndex],
-                                  borderRadius: BorderRadius.circular(3),
-                                ),
-                              ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Text(
-                                          schedule.title,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 16,
-                                            color: Color(0xFF1C1C1E),
-                                            letterSpacing: -0.3,
-                                          ),
-                                        ),
-                                        if (schedule.isShift) ...[
-                                          const SizedBox(width: 6),
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 7,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: const Color(0xFF007AFF).withValues(alpha: 0.12),
-                                              borderRadius: BorderRadius.circular(6),
-                                            ),
-                                            child: const Text(
-                                              '근무',
-                                              style: TextStyle(
-                                                fontSize: 10.5,
-                                                color: Color(0xFF007AFF),
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      isOffDay
-                                          ? '종일 / 휴무'
-                                          : '${_formatTime(schedule.startTime)} ~ ${_formatTime(schedule.endTime)}${nextDay ? ' (+1일)' : ''}',
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        color: Color(0xFF6E6E73),
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                }),
+                  onPressed: () => _changeDay(1),
+                ),
               ],
             ),
-          ),
-        ],
+            Row(
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.end,
+                    children: [
+                      Text(
+                        '${_selectedDay.month}월 ${_selectedDay.day}일',
+                        style: const TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.5,
+                          color: AppColors.label,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          '${const ['월', '화', '수', '목', '금', '토', '일'][_selectedDay.weekday - 1]}요일',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            color: AppColors.secondaryLabel,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('life-plan-settings'),
+                  tooltip: '생활 계획',
+                  onPressed: _showLifePlan,
+                  icon: Icon(
+                    life.settings.enabled
+                        ? CupertinoIcons.moon_zzz_fill
+                        : CupertinoIcons.moon_zzz,
+                    size: 21,
+                    color: AppColors.accent,
+                  ),
+                ),
+                PopupMenuButton<DayScheduleView>(
+                  key: const ValueKey('day-view-mode'),
+                  tooltip: '보기 방식',
+                  onSelected: _setView,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.card),
+                  ),
+                  itemBuilder: (_) => [
+                    CheckedPopupMenuItem(
+                      key: const ValueKey('day-view-rings-option'),
+                      value: DayScheduleView.rings,
+                      checked: _views.view == DayScheduleView.rings,
+                      child: const Text('원형'),
+                    ),
+                    CheckedPopupMenuItem(
+                      key: const ValueKey('day-view-timeline-option'),
+                      value: DayScheduleView.timeline,
+                      checked: _views.view == DayScheduleView.timeline,
+                      child: const Text('시간표'),
+                    ),
+                  ],
+                  icon: const Icon(
+                    CupertinoIcons.ellipsis_circle,
+                    size: 22,
+                    color: AppColors.accent,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            AppContentSurface(
+              child: CircularSchedule(
+                clock: _clock,
+                view: _views.view,
+                rangeStart: rangeStart,
+                rangeEnd: rangeEnd,
+                schedules: [
+                  ...schedules.where((s) => !LifePlanner.isOff(s)),
+                  ...plan.blocks,
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            Row(
+              children: [
+                const Text(
+                  '일정',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.label,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  '${schedules.length}',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    color: AppColors.secondaryLabel,
+                  ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: '일정 추가',
+                  icon: const Icon(
+                    CupertinoIcons.add,
+                    size: 24,
+                    color: AppColors.accent,
+                  ),
+                  onPressed: () =>
+                      editSchedule(context, widget.store, day: _selectedDay),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            if (schedules.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 20),
+                child: Text(
+                  '일정 없음',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.tertiaryLabel,
+                  ),
+                ),
+              )
+            else
+              ScheduleList(
+                schedules: schedules,
+                day: _selectedDay,
+                store: widget.store,
+                keyPrefix: 'day-agenda',
+              ),
+          ],
+        ),
       ),
     );
   }

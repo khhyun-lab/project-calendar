@@ -1,0 +1,6 @@
+{
+  "SUPABASE_URL": "",
+  "SUPABASE_PUBLISHABLE_KEY": "",
+  "AUTH_REDIRECT_URL": "aios-auth://login/callback",
+  "AUTH_PROVIDERS": "google,apple,kakao"
+}

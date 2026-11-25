@@ -1,128 +1,171 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
+import '../auth/auth_store.dart';
 import '../stores/schedule_store.dart';
+import '../theme/app_style.dart';
+import '../widgets/account_section.dart';
+import '../widgets/app_glass.dart';
 import '../widgets/calendar_import_sheet.dart';
 import 'widget_preview_screen.dart';
 
 class SettingsScreen extends StatelessWidget {
   final ScheduleStore store;
+  final AuthStore? auth;
+  const SettingsScreen({super.key, required this.store, this.auth});
 
-  const SettingsScreen({super.key, required this.store});
+  static Future<String> _version() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      return '${info.version} (${info.buildNumber})';
+    } catch (_) {
+      return '-';
+    }
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('설정')),
-      body: ListView(
+  Widget _section(String? title, List<Widget> rows) {
+    final children = <Widget>[];
+    for (var i = 0; i < rows.length; i++) {
+      if (i > 0) {
+        children.add(
+          const Divider(
+            height: 0.5,
+            thickness: 0.5,
+            indent: 60,
+            color: AppColors.separator,
+          ),
+        );
+      }
+      children.add(rows[i]);
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 28),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: 12),
-          // 캘린더 동기화 섹션 (요구사항 7)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              '캘린더 동기화',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF007AFF)),
-            ),
-          ),
-          ListTile(
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF007AFF).withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.only(left: 16, bottom: 6),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: AppColors.secondaryLabel,
+                ),
               ),
-              child: const Icon(Icons.sync_alt, color: Color(0xFF007AFF)),
             ),
-            title: const Text('기기 캘린더에서 일정 가져오기', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('Google, Apple 캘린더 및 공휴일 일정을 불러옵니다.'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              CalendarImportSheet.show(context, store);
-            },
-          ),
-          const Divider(),
-
-          // 홈 화면 위젯 섹션 (요구사항 2, 3, 4, 5)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              '홈 화면 위젯',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF007AFF)),
+          Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(AppRadius.card),
             ),
-          ),
-          ListTile(
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.purple.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: const Icon(Icons.widgets_outlined, color: Colors.purple),
+            child: Material(
+              color: Colors.transparent,
+              child: Column(children: children),
             ),
-            title: const Text('홈 화면 위젯 설정 (4x2, 4x4, 4x6)', style: TextStyle(fontWeight: FontWeight.bold)),
-            subtitle: const Text('1달 달력, 24시간 원형 일정, 결합형 위젯 미리보기 및 동기화'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => WidgetPreviewScreen(store: store)),
-              );
-            },
-          ),
-          const Divider(),
-
-          // 계정 및 SSO 섹션 (요구사항 6)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              '계정 연동 (SSO)',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.g_mobiledata, size: 28),
-            title: const Text('구글 계정으로 로그인'),
-            subtitle: const Text('Google ID SSO 로그인 준비 중'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('구글 로그인 기능 연결 예정입니다.')),
-              );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.apple, size: 28),
-            title: const Text('Apple로 로그인'),
-            subtitle: const Text('Apple ID SSO 로그인 준비 중'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('애플 로그인 기능 연결 예정입니다.')),
-              );
-            },
-          ),
-          const Divider(),
-
-          // 앱 정보
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text(
-              '앱 정보',
-              style: TextStyle(fontWeight: FontWeight.bold, color: Colors.grey),
-            ),
-          ),
-          const ListTile(
-            leading: Icon(Icons.info_outline),
-            title: Text('앱 이름'),
-            subtitle: Text('All-in-One Schedule (올인원 스케줄)'),
-          ),
-          const ListTile(
-            leading: Icon(Icons.verified_outlined),
-            title: Text('버전'),
-            subtitle: Text('1.0.0'),
           ),
         ],
       ),
     );
   }
+
+  Widget _row({
+    required IconData icon,
+    required Color color,
+    required String title,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 14, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, color: Colors.white, size: 18),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(fontSize: 17, color: AppColors.label),
+            ),
+          ),
+          ?trailing,
+          if (onTap != null) ...[
+            const SizedBox(width: 6),
+            const Icon(
+              CupertinoIcons.chevron_forward,
+              size: 15,
+              color: AppColors.tertiaryLabel,
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => AppBackdrop(
+    child: Scaffold(
+      backgroundColor: AppColors.groupedBackground,
+      appBar: AppBar(
+        title: const Text(
+          '설정',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        children: [
+          _section(null, [
+            _row(
+              icon: CupertinoIcons.calendar,
+              color: AppColors.destructive,
+              title: '기기 캘린더에서 가져오기',
+              onTap: () => CalendarImportSheet.show(context, store),
+            ),
+            _row(
+              icon: CupertinoIcons.square_grid_2x2,
+              color: const Color(0xFF5856D6),
+              title: '홈 화면 위젯',
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => WidgetPreviewScreen(store: store),
+                ),
+              ),
+            ),
+          ]),
+          _section('계정', [AccountSection(auth: auth ?? AuthStore.instance)]),
+          _section(null, [
+            _row(
+              icon: CupertinoIcons.info,
+              color: const Color(0xFF8E8E93),
+              title: '버전',
+              trailing: FutureBuilder<String>(
+                future: _version(),
+                builder: (context, snapshot) => Text(
+                  snapshot.data ?? '',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    color: AppColors.secondaryLabel,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ),
+  );
 }

@@ -1,6 +1,15 @@
-import 'dart:ui';
+import 'dart:async';
+import 'dart:io' show Platform;
+
+import 'package:app_links/app_links.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
-import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../services/native_glass_tabs.dart';
+
+import '../widgets/app_glass.dart';
 
 import '../services/widget_service.dart';
 import '../stores/schedule_store.dart';
@@ -9,9 +18,14 @@ import 'calendar_screen.dart';
 import 'day_screen.dart';
 import 'shift_screen.dart';
 import 'settings_screen.dart';
+import '../auth/auth_store.dart';
+import 'ledger_screen.dart';
+import '../stores/ledger_store.dart';
+import '../repositories/ledger_repository.dart';
 
 class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+  const MainScreen({super.key, this.store});
+  final ScheduleStore? store;
 
   @override
   State<MainScreen> createState() => _MainScreenState();
@@ -19,113 +33,150 @@ class MainScreen extends StatefulWidget {
 
 class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
-  final ScheduleStore _scheduleStore = ScheduleStore();
-  bool _hasPromptedSync = false;
+  bool _nativeTabs = false;
+  late final ScheduleStore _scheduleStore = widget.store ?? ScheduleStore();
+  final LedgerStore _ledgerStore = LedgerStore(LedgerDatabase());
+  String? _shownError;
+  StreamSubscription<Uri>? _links;
+  static const _importPromptKey = 'calendar_import_prompted';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scheduleStore.addListener(_showSaveError);
     _autoSyncWidgets();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_hasPromptedSync && mounted) {
-        _hasPromptedSync = true;
-        _showInitialSyncDialog();
-      }
+    _attachNativeTabs();
+    _listenForWidgetLinks();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOfferImport());
+  }
+
+  void _showSaveError() {
+    final error = _scheduleStore.persistenceError;
+    // Show each failure once, not on every later store notification.
+    if (error != null && error != _shownError && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
+    _shownError = error;
+  }
+
+  /// Home Screen widgets open aios://calendar or aios://day.
+  void _listenForWidgetLinks() {
+    if (kIsWeb || Platform.environment.containsKey('FLUTTER_TEST')) return;
+    _links = AppLinks().uriLinkStream.listen((uri) {
+      if (uri.scheme != 'aios' || !mounted) return;
+      final index = switch (uri.host) {
+        'calendar' => 0,
+        'day' => 1,
+        _ => null,
+      };
+      if (index == null) return;
+      setState(() => _selectedIndex = index);
+      NativeGlassTabs.select(index);
+    }, onError: (Object _) {});
+  }
+
+  Future<void> _attachNativeTabs() async {
+    final available = await NativeGlassTabs.attach((index) {
+      if (mounted) setState(() => _selectedIndex = index);
     });
+    if (mounted) {
+      setState(() => _nativeTabs = available);
+    } else {
+      NativeGlassTabs.detach();
+    }
   }
 
   @override
   void dispose() {
+    NativeGlassTabs.detach();
+    _links?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    _scheduleStore.dispose();
+    _scheduleStore.removeListener(_showSaveError);
+    if (widget.store == null) _scheduleStore.dispose();
+    _ledgerStore.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
-      _autoSyncWidgets();
+    if (state == AppLifecycleState.resumed) AuthStore.instance.verify();
+    if (state == AppLifecycleState.paused) _autoSyncWidgets();
+  }
+
+  Future<void> _autoSyncWidgets() async {
+    await _scheduleStore.saved;
+    if (_scheduleStore.persistenceError == null) {
+      await WidgetService.syncAllWidgets(store: _scheduleStore);
     }
   }
 
-  void _autoSyncWidgets() {
-    WidgetService.syncAllWidgets(store: _scheduleStore);
-  }
-
-  void _showInitialSyncDialog() {
-    showDialog(
+  /// Offered once per install; the same import stays available in 설정.
+  Future<void> _maybeOfferImport() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool(_importPromptKey) == true || !mounted) return;
+      await prefs.setBool(_importPromptKey, true);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    final accepted = await showCupertinoDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: const Row(
-          children: [
-            Icon(Icons.calendar_month, color: Color(0xFF007AFF)),
-            SizedBox(width: 8),
-            Text(
-              '캘린더 일정 동기화',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-            ),
-          ],
-        ),
-        content: const Text(
-          '스마트폰(Google, Apple 캘린더)에 등록된 기존 일정을 앱으로 한 번에 가져오시겠습니까?\n\n* 우측 상단 [설정] 메뉴에서도 언제든 다시 가져올 수 있습니다.',
-          style: TextStyle(fontSize: 14, height: 1.4),
-        ),
+      builder: (dialog) => CupertinoAlertDialog(
+        title: const Text('기기 캘린더 일정을 가져올까요?'),
+        content: const Text('나중에 설정에서도 가져올 수 있어요.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('나중에', style: TextStyle(color: Colors.grey)),
+          CupertinoDialogAction(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('나중에'),
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF007AFF),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              CalendarImportSheet.show(context, _scheduleStore);
-            },
-            child: const Text('지금 가져오기'),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('가져오기'),
           ),
         ],
       ),
     );
+    if (accepted == true && mounted) {
+      CalendarImportSheet.show(context, _scheduleStore);
+    }
   }
-
 
   @override
   Widget build(BuildContext context) {
     final screens = [
       CalendarScreen(store: _scheduleStore),
-      DayScreen(store: _scheduleStore),
+      DayScreen(store: _scheduleStore, active: _selectedIndex == 1),
       ShiftScreen(store: _scheduleStore),
+      LedgerScreen(
+        store: _ledgerStore,
+        schedules: _scheduleStore,
+        active: _selectedIndex == 3,
+      ),
     ];
 
     return Scaffold(
-      extendBody: true, // 하단 리퀴드 글래스 뒤로 콘텐츠 투과
+      extendBody: true,
       appBar: AppBar(
-        backgroundColor: Colors.white.withValues(alpha: 0.85),
+        backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
-        flexibleSpace: ClipRRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 25, sigmaY: 25),
-            child: Container(color: Colors.transparent),
-          ),
-        ),
+        flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
         title: const Text(
-          'All-in-One Schedule',
+          'AIOS',
           style: TextStyle(
-            fontWeight: FontWeight.w800,
-            fontSize: 19,
+            fontWeight: FontWeight.w600,
+            fontSize: 17,
             letterSpacing: -0.5,
             color: Color(0xFF1C1C1E),
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.settings_outlined, color: Color(0xFF1C1C1E)),
+            icon: const Icon(CupertinoIcons.gear_alt, color: Color(0xFF1C1C1E)),
             onPressed: () {
               Navigator.push(
                 context,
@@ -138,43 +189,54 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         ],
       ),
 
-      body: IndexedStack(index: _selectedIndex, children: screens),
+      body: IndexedStack(
+        index: _selectedIndex,
+        children: [
+          for (var index = 0; index < screens.length; index++)
+            TickerMode(enabled: _selectedIndex == index, child: screens[index]),
+        ],
+      ),
 
-      // iOS 18 스타일 플로팅 리퀴드 글래스 캡슐 탭 바 (liquid_glass_widgets GlassContainer)
+      // A single clear, refracting surface above the scrolling content.
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: GlassContainer(
-            useOwnLayer: true,
-            height: 64,
-            settings: LiquidGlassSettings.ios27Light,
-            shape: const LiquidRoundedSuperellipse(borderRadius: 32),
-            color: Colors.white.withValues(alpha: 0.65),
-            glowIntensity: 0.1,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                _buildLiquidTab(
-                  index: 0,
-                  icon: Icons.calendar_month_outlined,
-                  activeIcon: Icons.calendar_month,
-                  label: '캘린더',
+          child: _nativeTabs
+              ? const SizedBox(key: ValueKey("native-glass-tabs"), height: 64)
+              : AppGlass(
+                  chrome: true,
+                  radius: 32,
+                  height: 64,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildLiquidTab(
+                        index: 0,
+                        icon: CupertinoIcons.calendar,
+                        activeIcon: CupertinoIcons.calendar,
+                        label: '캘린더',
+                      ),
+                      _buildLiquidTab(
+                        index: 1,
+                        icon: CupertinoIcons.clock,
+                        activeIcon: CupertinoIcons.clock_fill,
+                        label: '하루',
+                      ),
+                      _buildLiquidTab(
+                        index: 2,
+                        icon: CupertinoIcons.briefcase,
+                        activeIcon: CupertinoIcons.briefcase_fill,
+                        label: '근무표',
+                      ),
+                      _buildLiquidTab(
+                        index: 3,
+                        icon: CupertinoIcons.creditcard,
+                        activeIcon: CupertinoIcons.creditcard_fill,
+                        label: '가계부',
+                      ),
+                    ],
+                  ),
                 ),
-                _buildLiquidTab(
-                  index: 1,
-                  icon: Icons.schedule_outlined,
-                  activeIcon: Icons.schedule,
-                  label: '하루',
-                ),
-                _buildLiquidTab(
-                  index: 2,
-                  icon: Icons.work_outline,
-                  activeIcon: Icons.work,
-                  label: '근무표',
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
@@ -188,38 +250,51 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   }) {
     final isSelected = _selectedIndex == index;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () => setState(() => _selectedIndex = index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        curve: Curves.easeOutCubic,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        decoration: BoxDecoration(
+    return Expanded(
+      child: Semantics(
+        selected: isSelected,
+        button: true,
+        child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          // 테두리 없는 맑은 리퀴드 글래스 수분감 틴트
-          color: isSelected
-              ? const Color(0xFF007AFF).withValues(alpha: 0.15)
-              : Colors.transparent,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              isSelected ? activeIcon : icon,
-              size: 22,
-              color: isSelected ? const Color(0xFF007AFF) : const Color(0xFF8E8E93),
+          onTap: () => setState(() => _selectedIndex = index),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 250),
+            curve: Curves.easeOutCubic,
+            margin: const EdgeInsets.all(5),
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              color: isSelected
+                  ? const Color(0xFF007AFF).withValues(alpha: 0.065)
+                  : Colors.transparent,
             ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w600,
-                color: isSelected ? const Color(0xFF007AFF) : const Color(0xFF8E8E93),
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  isSelected ? activeIcon : icon,
+                  size: 22,
+                  color: isSelected
+                      ? const Color(0xFF007AFF)
+                      : const Color(0xFF8E8E93),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                    color: isSelected
+                        ? const Color(0xFF007AFF)
+                        : const Color(0xFF8E8E93),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

@@ -1,12 +1,56 @@
+import 'package:flutter/material.dart' show DateUtils;
 import 'package:flutter/foundation.dart';
 
 import '../models/schedule.dart';
 import '../services/widget_service.dart';
+import '../repositories/schedule_repository.dart';
 
 class ScheduleStore extends ChangeNotifier {
   final List<Schedule> _schedules = [];
+  final ScheduleRepository? repository;
+  Future<void> _pendingSave = Future.value();
+  bool _disposed = false;
+  String? persistenceError;
+
+  ScheduleStore({
+    Iterable<Schedule> initialSchedules = const [],
+    this.repository,
+  }) {
+    _schedules.addAll(initialSchedules.map((schedule) => schedule.normalized));
+  }
 
   List<Schedule> get schedules => List.unmodifiable(_schedules);
+
+  Future<void> load() async {
+    if (repository == null) return;
+    final restored = await repository!.readAll();
+    _schedules
+      ..clear()
+      ..addAll(restored);
+    if (!_disposed) notifyListeners();
+  }
+
+  Future<void> get saved => _pendingSave;
+
+  void _saveAndSync() {
+    final snapshot = schedules;
+    _pendingSave = _pendingSave.then((_) async {
+      try {
+        await repository?.replaceAll(snapshot);
+        persistenceError = null;
+        _triggerAutoSync();
+      } catch (_) {
+        persistenceError = '일정을 저장하지 못했어요. 저장 공간을 확인한 뒤 다시 저장해 주세요.';
+      }
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
 
   List<Schedule> getSchedulesForDay(DateTime day) {
     final dayStart = DateTime(day.year, day.month, day.day);
@@ -14,17 +58,19 @@ class ScheduleStore extends ChangeNotifier {
 
     return _schedules.where((schedule) {
       return schedule.startTime.isBefore(dayEnd) &&
-          schedule.endTime.isAfter(dayStart);
+          schedule.effectiveEndTime.isAfter(dayStart);
     }).toList()..sort((a, b) => a.startTime.compareTo(b.startTime));
   }
 
   void _triggerAutoSync() {
     WidgetService.syncAllWidgets(store: this).catchError((e) {
       debugPrint('ScheduleStore auto-sync error: $e');
+      return false;
     });
   }
 
   void saveSchedule(Schedule schedule) {
+    schedule = schedule.normalized;
     final index = _schedules.indexWhere((item) => item.id == schedule.id);
 
     if (index == -1) {
@@ -34,11 +80,18 @@ class ScheduleStore extends ChangeNotifier {
     }
 
     notifyListeners();
-    _triggerAutoSync();
+    _saveAndSync();
   }
 
-  void saveMultipleSchedules(List<Schedule> newSchedules) {
-    for (final schedule in newSchedules) {
+  void saveMultipleSchedules(
+    List<Schedule> newSchedules, {
+    Set<String> removeIds = const {},
+  }) {
+    if (removeIds.isNotEmpty) {
+      _schedules.removeWhere((item) => removeIds.contains(item.id));
+    }
+    for (final original in newSchedules) {
+      final schedule = original.normalized;
       final index = _schedules.indexWhere((item) => item.id == schedule.id);
       if (index == -1) {
         _schedules.add(schedule);
@@ -47,13 +100,52 @@ class ScheduleStore extends ChangeNotifier {
       }
     }
     notifyListeners();
-    _triggerAutoSync();
+    _saveAndSync();
+  }
+
+  void replaceShiftsForDays(List<Schedule> replacements) {
+    final days = replacements
+        .map(
+          (s) => DateTime(s.startTime.year, s.startTime.month, s.startTime.day),
+        )
+        .toSet();
+    _schedules.removeWhere(
+      (s) =>
+          s.isShift &&
+          days.contains(
+            DateTime(s.startTime.year, s.startTime.month, s.startTime.day),
+          ),
+    );
+    _schedules.addAll(replacements.map((s) => s.normalized));
+    notifyListeners();
+    _saveAndSync();
+  }
+
+  /// Shifts that start on [day], for undoing stamp/eraser edits.
+  List<Schedule> shiftsStartingOn(Iterable<DateTime> days) {
+    final keys = days.map(DateUtils.dateOnly).toSet();
+    return _schedules
+        .where(
+          (s) => s.isShift && keys.contains(DateUtils.dateOnly(s.startTime)),
+        )
+        .toList();
+  }
+
+  /// Makes [days] contain exactly [shifts]; general schedules are untouched.
+  void restoreShifts(Iterable<DateTime> days, List<Schedule> shifts) {
+    final keys = days.map(DateUtils.dateOnly).toSet();
+    _schedules.removeWhere(
+      (s) => s.isShift && keys.contains(DateUtils.dateOnly(s.startTime)),
+    );
+    _schedules.addAll(shifts.map((s) => s.normalized));
+    notifyListeners();
+    _saveAndSync();
   }
 
   void deleteSchedule(String id) {
     _schedules.removeWhere((schedule) => schedule.id == id);
     notifyListeners();
-    _triggerAutoSync();
+    _saveAndSync();
   }
 
   // 특정 기간 내의 당직/교대 일정 일괄 삭제
@@ -63,21 +155,24 @@ class ScheduleStore extends ChangeNotifier {
 
     _schedules.removeWhere((schedule) {
       if (!schedule.isShift) return false;
-      return !schedule.startTime.isBefore(start) && !schedule.startTime.isAfter(end);
+      return !schedule.startTime.isBefore(start) &&
+          !schedule.startTime.isAfter(end);
     });
 
     notifyListeners();
-    _triggerAutoSync();
+    _saveAndSync();
   }
 
   bool hasShiftsInRange(DateTime startDate, DateTime endDate) {
     final start = DateTime(startDate.year, startDate.month, startDate.day);
     final end = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
 
-    return _schedules.any((schedule) =>
-        schedule.isShift &&
-        !schedule.startTime.isBefore(start) &&
-        !schedule.startTime.isAfter(end));
+    return _schedules.any(
+      (schedule) =>
+          schedule.isShift &&
+          !schedule.startTime.isBefore(start) &&
+          !schedule.startTime.isAfter(end),
+    );
   }
 
   // 기존 호환용 메서드

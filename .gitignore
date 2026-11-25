@@ -46,3 +46,9 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local auth configuration / provider credentials
+/config/auth.local.json
+/supabase/.env*
+/supabase/.temp/
+*.p8

@@ -1,6 +1,6 @@
 {
-    "name": "today_schedule",
-    "short_name": "today_schedule",
+    "name": "AIOS",
+    "short_name": "AIOS",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

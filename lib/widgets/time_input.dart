@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+
+import '../theme/app_style.dart';
+
 import 'package:flutter/services.dart';
 
 class TimeInput extends StatefulWidget {
   final TimeOfDay initialTime;
   final ValueChanged<TimeOfDay?> onChanged;
+  final double fieldWidth;
 
   const TimeInput({
     super.key,
     required this.initialTime,
     required this.onChanged,
+    this.fieldWidth = 58,
   });
 
   @override
@@ -74,44 +79,48 @@ class _TimeInputState extends State<TimeInput> {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: 58,
-              child: TextField(
-                controller: _hourController,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(2),
-                ],
-                decoration: const InputDecoration(
-                  hintText: '시',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+            Flexible(
+              child: SizedBox(
+                width: widget.fieldWidth,
+                child: TextField(
+                  controller: _hourController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(2),
+                  ],
+                  decoration: const InputDecoration(
+                    hintText: '시',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onChanged: (_) => _updateTime(),
                 ),
-                onChanged: (_) => _updateTime(),
               ),
             ),
             const Padding(
               padding: EdgeInsets.symmetric(horizontal: 6),
               child: Text(':', style: TextStyle(fontSize: 22)),
             ),
-            SizedBox(
-              width: 58,
-              child: TextField(
-                controller: _minuteController,
-                keyboardType: TextInputType.number,
-                textAlign: TextAlign.center,
-                inputFormatters: [
-                  FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(2),
-                ],
-                decoration: const InputDecoration(
-                  hintText: '분',
-                  border: OutlineInputBorder(),
-                  contentPadding: EdgeInsets.symmetric(vertical: 12),
+            Flexible(
+              child: SizedBox(
+                width: widget.fieldWidth,
+                child: TextField(
+                  controller: _minuteController,
+                  keyboardType: TextInputType.number,
+                  textAlign: TextAlign.center,
+                  inputFormatters: [
+                    FilteringTextInputFormatter.digitsOnly,
+                    LengthLimitingTextInputFormatter(2),
+                  ],
+                  decoration: const InputDecoration(
+                    hintText: '분',
+                    border: OutlineInputBorder(),
+                    contentPadding: EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  onChanged: (_) => _updateTime(),
                 ),
-                onChanged: (_) => _updateTime(),
               ),
             ),
           ],
@@ -121,7 +130,7 @@ class _TimeInputState extends State<TimeInput> {
             padding: EdgeInsets.only(top: 4),
             child: Text(
               '시간을 확인하세요.',
-              style: TextStyle(color: Colors.red, fontSize: 11),
+              style: TextStyle(color: AppColors.destructive, fontSize: 13),
             ),
           ),
       ],

@@ -1,5 +1,4 @@
 import 'package:device_calendar/device_calendar.dart';
-import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
 import '../stores/schedule_store.dart';
@@ -47,57 +46,88 @@ class CalendarSyncService {
     }
 
     final importedSchedules = <Schedule>[];
+    final staleIds = <String>{};
 
     for (final calendarId in calendarIds) {
-      final params = RetrieveEventsParams(
-        startDate: startDate,
-        endDate: endDate,
-      );
-
       final eventsResult = await _deviceCalendarPlugin.retrieveEvents(
         calendarId,
-        params,
+        RetrieveEventsParams(startDate: startDate, endDate: endDate),
       );
+      if (!eventsResult.isSuccess || eventsResult.data == null) continue;
 
-      if (eventsResult.isSuccess && eventsResult.data != null) {
-        for (final event in eventsResult.data!) {
-          if (event.start == null || event.end == null) continue;
-
-          final DateTime startLocal = event.start!.toLocal();
-          DateTime endLocal = event.end!.toLocal();
-
-          // 종일 일정 처리
-          if (event.allDay ?? false) {
-            endLocal = DateTime(
-              startLocal.year,
-              startLocal.month,
-              startLocal.day,
-              23,
-              59,
-            );
-          } else if (!endLocal.isAfter(startLocal)) {
-            endLocal = startLocal.add(const Duration(hours: 1));
-          }
-
-          importedSchedules.add(
-            Schedule(
-              id: 'imported_${calendarId}_${event.eventId ?? UniqueKey().toString()}',
-              title: event.title ?? '제목 없음',
-              startTime: startLocal,
-              endTime: endLocal,
-              colorIndex: colorIndex,
-              isShift: false,
-            ),
-          );
-        }
+      final prefix = 'imported_${calendarId}_';
+      final fresh = <Schedule>[];
+      for (final event in eventsResult.data!) {
+        final schedule = scheduleFromEvent(
+          calendarId: calendarId,
+          eventId: event.eventId,
+          title: event.title,
+          start: event.start,
+          end: event.end,
+          allDay: event.allDay ?? false,
+          colorIndex: colorIndex,
+        );
+        if (schedule != null) fresh.add(schedule);
       }
+      final freshIds = fresh.map((s) => s.id).toSet();
+      // Re-importing a range mirrors it: events deleted or moved at the
+      // source disappear here too. Older imports used ids without the
+      // start time, so those are replaced as well.
+      for (final existing in store.schedules) {
+        if (!existing.id.startsWith(prefix) || freshIds.contains(existing.id)) {
+          continue;
+        }
+        final inRange =
+            !existing.startTime.isBefore(startDate) &&
+            existing.startTime.isBefore(endDate);
+        if (inRange) staleIds.add(existing.id);
+      }
+      importedSchedules.addAll(fresh);
     }
 
-    if (importedSchedules.isNotEmpty) {
-      store.saveMultipleSchedules(importedSchedules);
+    if (importedSchedules.isNotEmpty || staleIds.isNotEmpty) {
+      store.saveMultipleSchedules(importedSchedules, removeIds: staleIds);
     }
 
     return importedSchedules.length;
   }
-}
 
+  /// One occurrence of a device event. Recurring events share an eventId, so
+  /// the start time is part of the id.
+  static Schedule? scheduleFromEvent({
+    required String calendarId,
+    required String? eventId,
+    required String? title,
+    required DateTime? start,
+    required DateTime? end,
+    required bool allDay,
+    int colorIndex = 0,
+  }) {
+    if (start == null || end == null) return null;
+    DateTime startTime;
+    DateTime endTime;
+    if (allDay) {
+      // All-day dates are calendar dates; read them in the event's own zone
+      // instead of converting (a UTC midnight would land at 09:00 in Korea).
+      startTime = DateTime(start.year, start.month, start.day);
+      final endDay = DateTime(end.year, end.month, end.day);
+      final exclusive =
+          end.hour == 0 && end.minute == 0 && endDay.isAfter(startTime);
+      endTime = exclusive ? endDay : endDay.add(const Duration(days: 1));
+    } else {
+      startTime = start.toLocal();
+      endTime = end.toLocal();
+      if (!endTime.isAfter(startTime)) {
+        endTime = startTime.add(const Duration(hours: 1));
+      }
+    }
+    final key = eventId ?? '${title ?? ''}_${startTime.millisecondsSinceEpoch}';
+    return Schedule(
+      id: 'imported_${calendarId}_${key}_${startTime.millisecondsSinceEpoch}',
+      title: (title == null || title.trim().isEmpty) ? '제목 없음' : title.trim(),
+      startTime: startTime,
+      endTime: endTime,
+      colorIndex: colorIndex,
+    );
+  }
+}

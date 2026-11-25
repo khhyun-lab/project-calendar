@@ -1,6 +1,8 @@
 package com.example.today_schedule
 
+import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
+import android.content.Intent
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -20,6 +22,14 @@ class WidgetProvider4x6 : HomeWidgetProvider() {
             if (imagePath != null) {
                 views.setImageViewUri(R.id.widget_image, Uri.parse(imagePath))
             }
+            val open = Intent(Intent.ACTION_VIEW, Uri.parse("aios://day"), context, MainActivity::class.java)
+            views.setOnClickPendingIntent(
+                R.id.widget_image,
+                PendingIntent.getActivity(
+                    context, 6, open,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                )
+            )
             appWidgetManager.updateAppWidget(widgetId, views)
         }
     }
