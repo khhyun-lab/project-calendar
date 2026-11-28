@@ -2,6 +2,7 @@ import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../services/calendar_export.dart';
 import '../services/calendar_sync_service.dart';
 import '../stores/schedule_store.dart';
 import '../theme/app_style.dart';
@@ -86,6 +87,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
       endDate: endDate,
       store: widget.store,
       colorIndex: _selectedColorIndex,
+      skipEventIds: await CalendarExporter().exportedEventIds(),
     );
     if (!mounted) return;
     navigator.pop();

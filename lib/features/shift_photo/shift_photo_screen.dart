@@ -663,6 +663,7 @@ class _CodeEditorState extends State<_CodeEditor> {
                       customColorValue: type.customColorValue,
                       displayText: type.displayText,
                       isOff: type.isOff,
+                      leaveDays: type.leaveDays,
                     ),
                   ),
             child: const Text('이 근무로 적용'),

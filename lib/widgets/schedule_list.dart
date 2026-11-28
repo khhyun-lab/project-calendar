@@ -91,6 +91,9 @@ void _undoSnack(BuildContext context, String text, VoidCallback undo) {
       SnackBar(
         behavior: SnackBarBehavior.floating,
         content: Text(text),
+        duration: const Duration(seconds: 4),
+        // Snackbars with an action stay until dismissed unless told otherwise.
+        persist: false,
         action: SnackBarAction(label: '실행 취소', onPressed: undo),
       ),
     );

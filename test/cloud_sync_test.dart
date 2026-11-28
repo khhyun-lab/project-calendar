@@ -37,6 +37,11 @@ class FakeRemote implements CloudRemote {
   }
 
   String user = 'u1';
+  Set<String> unsupported = {};
+
+  @override
+  Future<Set<String>> unsupportedIds(String collection) async =>
+      collection == 'preferences' ? unsupported : const {};
 
   @override
   Future<List<SyncRow>> fetch(String collection) async {

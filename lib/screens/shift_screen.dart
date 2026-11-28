@@ -12,12 +12,18 @@ import '../widgets/schedule_editor_sheet.dart';
 import '../stores/shift_type_store.dart';
 import '../features/shift_photo/shift_photo_screen.dart';
 import '../features/shift_repeat/shift_repeat_sheet.dart';
+import '../features/shift_share/shift_share.dart';
+import '../features/work/work_screen.dart';
+import '../stores/ledger_store.dart';
 
 class ShiftScreen extends StatefulWidget {
   final ScheduleStore store;
 
-  const ShiftScreen({super.key, required this.store, this.types});
+  const ShiftScreen({super.key, required this.store, this.types, this.ledger});
   final ShiftTypeStore? types;
+
+  /// For adding the estimated pay as income.
+  final LedgerStore? ledger;
 
   @override
   State<ShiftScreen> createState() => _ShiftScreenState();
@@ -148,6 +154,8 @@ class _ShiftScreenState extends State<ShiftScreen> {
         content: Text(message),
         behavior: SnackBarBehavior.floating,
         duration: const Duration(seconds: 3),
+        // Snackbars with an action stay until dismissed unless told otherwise.
+        persist: false,
         action: SnackBarAction(
           label: '실행 취소',
           onPressed: () => widget.store.restoreShifts(touched, before),
@@ -468,6 +476,38 @@ class _ShiftScreenState extends State<ShiftScreen> {
     }
   }
 
+  PopupMenuItem<String> _menuItem(
+    String value,
+    IconData icon,
+    String label, {
+    bool destructive = false,
+  }) {
+    final color = destructive ? AppColors.destructive : AppColors.label;
+    return PopupMenuItem(
+      value: value,
+      child: Row(
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 12),
+          Text(label, style: TextStyle(color: color)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openWork(WorkTab tab) => Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => WorkScreen(
+        store: widget.store,
+        ledger: widget.ledger,
+        types: _typeStore,
+        initialMonth: _currentMonth,
+        initialTab: tab,
+      ),
+    ),
+  );
+
   Future<void> _showRotationDialog() async {
     final shifts = await ShiftRepeatSheet.show(
       context,
@@ -659,14 +699,41 @@ class _ShiftScreenState extends State<ShiftScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: '근무 반복',
-            icon: const Icon(CupertinoIcons.repeat, size: 21),
-            onPressed: _showRotationDialog,
+            tooltip: '근무표 공유',
+            icon: const Icon(CupertinoIcons.share, size: 20),
+            onPressed: () => ShiftShareSheet.show(
+              context,
+              _currentMonth,
+              widget.store.schedules,
+            ),
           ),
-          IconButton(
-            tooltip: '이번 달 근무 삭제',
-            icon: const Icon(CupertinoIcons.trash, size: 20),
-            onPressed: _clearMonth,
+          PopupMenuButton<String>(
+            key: const ValueKey('shift-more'),
+            tooltip: '더보기',
+            icon: const Icon(CupertinoIcons.ellipsis_circle, size: 22),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.card),
+            ),
+            onSelected: (value) => switch (value) {
+              'work' => _openWork(WorkTab.pay),
+              'leave' => _openWork(WorkTab.leave),
+              'swaps' => _openWork(WorkTab.swaps),
+              'repeat' => _showRotationDialog(),
+              _ => _clearMonth(),
+            },
+            itemBuilder: (_) => [
+              _menuItem('work', CupertinoIcons.money_dollar_circle, '급여 계산'),
+              _menuItem('leave', CupertinoIcons.sun_max, '연차'),
+              _menuItem('swaps', CupertinoIcons.arrow_2_squarepath, '근무 교환 기록'),
+              const PopupMenuDivider(),
+              _menuItem('repeat', CupertinoIcons.repeat, '근무 반복'),
+              _menuItem(
+                'clear',
+                CupertinoIcons.trash,
+                '이번 달 근무 삭제',
+                destructive: true,
+              ),
+            ],
           ),
         ],
       ),

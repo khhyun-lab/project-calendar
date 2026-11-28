@@ -13,13 +13,47 @@ class SupabaseCloudRemote implements CloudRemote {
 
   static const preferences = 'preferences';
   static const _prefsTable = 'user_planning_preferences';
-  static const _prefsColumns = ['life_plan', 'shift_types', 'ledger_options'];
+  static const _baseColumns = ['life_plan', 'shift_types', 'ledger_options'];
+
+  /// Added by 202611290001_work_settings.sql.
+  static const _workColumns = ['pay_settings', 'leave_settings', 'shift_swaps'];
+  Set<String>? _missing;
+
+  @override
+  Future<Set<String>> unsupportedIds(String collection) async {
+    if (collection != preferences) return const {};
+    if (_missing case final known?) return known;
+    final missing = <String>{};
+    for (final column in _workColumns) {
+      try {
+        await client
+            .from(_prefsTable)
+            .select(column)
+            .limit(1)
+            .timeout(_timeout);
+      } on PostgrestException catch (e) {
+        if (e.code == '42703' || e.code == 'PGRST204' || e.code == 'PGRST100') {
+          missing.add(column);
+        } else {
+          rethrow;
+        }
+      }
+    }
+    return _missing = missing;
+  }
+
+  List<String> get _prefsColumns => [
+    ..._baseColumns,
+    for (final c in _workColumns)
+      if (!(_missing ?? const {}).contains(c)) c,
+  ];
   static const _page = 1000;
   static const _timeout = Duration(seconds: 20);
 
   @override
   Future<List<SyncRow>> fetch(String collection) async {
     if (collection == preferences) {
+      await unsupportedIds(collection);
       final row = await client
           .from(_prefsTable)
           .select(_prefsColumns.join(','))

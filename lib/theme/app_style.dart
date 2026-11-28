@@ -46,8 +46,15 @@ abstract final class AppRadius {
 
 /// Follows the system light/dark setting. Place inside MaterialApp.builder.
 class AppTheme extends StatefulWidget {
-  const AppTheme({super.key, required this.child});
+  const AppTheme({
+    super.key,
+    required this.child,
+    this.mode = ThemeMode.system,
+  });
   final Widget child;
+
+  /// Must match the MaterialApp's themeMode.
+  final ThemeMode mode;
 
   static ThemeData data(Brightness brightness, {String? fontFamily}) {
     final dark = brightness == Brightness.dark;
@@ -128,7 +135,12 @@ class _AppThemeState extends State<AppTheme> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = MediaQuery.platformBrightnessOf(context) == Brightness.dark;
+    final dark = switch (widget.mode) {
+      ThemeMode.light => false,
+      ThemeMode.dark => true,
+      ThemeMode.system =>
+        MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+    };
     if (_dark != null && _dark != dark) {
       // Tokens are plain getters, so widgets that do not otherwise depend on
       // the theme must rebuild to pick up the new values.

@@ -32,6 +32,7 @@ class ScheduleEditorSheet extends StatefulWidget {
     this.initialOff = false,
     this.onDelete,
     this.onDeleteFollowing,
+    this.initialLeaveDays = 0,
   });
   final DateTime day;
   final Schedule? schedule;
@@ -43,6 +44,9 @@ class ScheduleEditorSheet extends StatefulWidget {
 
   /// For a repeating event: delete it and the later occurrences.
   final VoidCallback? onDeleteFollowing;
+
+  /// Shift types only: annual leave used per day.
+  final double initialLeaveDays;
 
   static Future<T?> _present<T>(BuildContext context, Widget sheet) =>
       showModalBottomSheet<T>(
@@ -87,6 +91,7 @@ class ScheduleEditorSheet extends StatefulWidget {
         day: now,
         shiftTypeMode: true,
         initialOff: type?.isOff ?? false,
+        initialLeaveDays: type?.leaveDays ?? 0,
         onDelete: onDelete,
         initialStart: begin,
         initialEnd: finish,
@@ -160,6 +165,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
   int? _customColorValue;
   bool _invalidTitle = false;
   RepeatFrequency? _repeat;
+  late double _leaveDays = widget.initialLeaveDays;
   late DateTime _repeatUntil;
 
   bool get _isNew => widget.schedule == null;
@@ -438,6 +444,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
           isOff: _isOff,
           colorIndex: _color,
           customColorValue: _customColorValue,
+          leaveDays: _isOff ? _leaveDays : 0,
         ),
       );
       return;
@@ -493,6 +500,33 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
       ),
     );
     if (picked != null && mounted) setState(() => _repeat = picked.$1);
+  }
+
+  Future<void> _pickLeave() async {
+    final picked = await showCupertinoModalPopup<double>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('연차 차감'),
+        message: const Text('이 근무를 넣은 날을 연차로 계산해요.'),
+        actions: [
+          for (final (v, label) in [
+            (0.0, '안 함'),
+            (1.0, '1일'),
+            (0.5, '반차 0.5일'),
+          ])
+            CupertinoActionSheetAction(
+              isDefaultAction: v == _leaveDays,
+              onPressed: () => Navigator.pop(sheet, v),
+              child: Text(label),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('취소'),
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _leaveDays = picked);
   }
 
   Future<void> _pickRepeatUntil() async {
@@ -834,6 +868,22 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                       if (showTimes) _whenRow(false),
                     ]),
                     _repeatSection(),
+                    if (_shiftMode && _isOff)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 24),
+                        child: _group([
+                          _valueRow(
+                            '연차 차감',
+                            switch (_leaveDays) {
+                              1 => '1일',
+                              0.5 => '반차 0.5일',
+                              _ => '안 함',
+                            },
+                            _pickLeave,
+                            const ValueKey('shift-type-leave'),
+                          ),
+                        ]),
+                      ),
                     if (_timeError != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

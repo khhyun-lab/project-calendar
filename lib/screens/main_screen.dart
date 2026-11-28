@@ -29,6 +29,7 @@ import '../sync/cloud_sync.dart';
 import '../sync/supabase_remote.dart';
 import '../sync/sync_state_database.dart';
 import '../services/reminders.dart';
+import '../services/calendar_export.dart';
 import '../theme/app_style.dart';
 
 class MainScreen extends StatefulWidget {
@@ -54,6 +55,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     sink: LocalNotificationSink.instance,
   );
   StreamSubscription<DateTime>? _reminderTaps;
+  AutoExporter? _exporter;
   static const _importPromptKey = 'calendar_import_prompted';
   static const _onboardedKey = 'aios.onboarded.v1';
 
@@ -67,6 +69,9 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _listenForWidgetLinks();
     _startCloudSync();
     _startReminders();
+    if (AutoExporter.supported) {
+      _exporter = AutoExporter(store: _scheduleStore);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOnboard());
   }
 
@@ -161,6 +166,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
     _userId.dispose();
     _reminders.dispose();
+    _exporter?.dispose();
     _reminderTaps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scheduleStore.removeListener(_showSaveError);
@@ -175,6 +181,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       AuthStore.instance.verify();
       _cloud?.syncNow();
       _reminders.refresh();
+      _exporter?.runNow();
     }
     if (state == AppLifecycleState.paused) _autoSyncWidgets();
   }
@@ -218,7 +225,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     final screens = [
       CalendarScreen(store: _scheduleStore),
       DayScreen(store: _scheduleStore, active: _selectedIndex == 1),
-      ShiftScreen(store: _scheduleStore),
+      ShiftScreen(store: _scheduleStore, ledger: _ledgerStore),
       LedgerScreen(
         store: _ledgerStore,
         schedules: _scheduleStore,

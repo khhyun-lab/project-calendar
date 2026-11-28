@@ -9,6 +9,8 @@ import '../stores/schedule_store.dart';
 import '../stores/shift_type_store.dart';
 import 'cloud_sync.dart';
 import 'supabase_remote.dart';
+import '../features/work/work_models.dart';
+import '../features/work/work_store.dart';
 
 String _utc(DateTime t) => t.toUtc().toIso8601String();
 DateTime _time(Object? v) => DateTime.parse(v as String).toLocal();
@@ -183,12 +185,15 @@ class PreferencesCollection implements SyncCollection {
     LifePlanStore? lifePlan,
     ShiftTypeStore? shiftTypes,
     LedgerOptionsStore? ledgerOptions,
+    WorkStore? work,
   }) : lifePlan = lifePlan ?? LifePlanStore.instance,
        shiftTypes = shiftTypes ?? ShiftTypeStore.instance,
-       ledgerOptions = ledgerOptions ?? LedgerOptionsStore.instance;
+       ledgerOptions = ledgerOptions ?? LedgerOptionsStore.instance,
+       work = work ?? WorkStore.instance;
   final LifePlanStore lifePlan;
   final ShiftTypeStore shiftTypes;
   final LedgerOptionsStore ledgerOptions;
+  final WorkStore work;
 
   @override
   String get name => SupabaseCloudRemote.preferences;
@@ -197,6 +202,9 @@ class PreferencesCollection implements SyncCollection {
     'life_plan': lifePlan.settings.toJson(),
     'shift_types': [for (final t in shiftTypes.types) t.toJson()],
     'ledger_options': ledgerOptions.toJson(),
+    'pay_settings': work.pay.toJson(),
+    'leave_settings': work.leave.toJson(),
+    'shift_swaps': work.swapsJson,
   };
 
   @override
@@ -220,6 +228,11 @@ class PreferencesCollection implements SyncCollection {
             ShiftType.fromJson(Map<String, dynamic>.from(item as Map)).toJson(),
         ],
         'ledger_options' => LedgerOptionsStore.normalize(value as Map),
+        'pay_settings' => PaySettings.fromJson(value as Map).toJson(),
+        'leave_settings' => LeaveSettings.fromJson(value as Map).toJson(),
+        'shift_swaps' => [
+          for (final s in WorkStore.swapsFromJson(value as List)) s.toJson(),
+        ],
         _ => throw const FormatException(),
       };
       return {'id': row['id'], 'value': normalized};
@@ -252,6 +265,18 @@ class PreferencesCollection implements SyncCollection {
           ]);
         case 'ledger_options':
           await ledgerOptions.replace(v as Map);
+        case 'pay_settings':
+          await work.savePay(PaySettings.fromJson(v as Map), fromCloud: true);
+        case 'leave_settings':
+          await work.saveLeave(
+            LeaveSettings.fromJson(v as Map),
+            fromCloud: true,
+          );
+        case 'shift_swaps':
+          await work.saveSwaps(
+            WorkStore.swapsFromJson(v as List),
+            fromCloud: true,
+          );
       }
     }
   }

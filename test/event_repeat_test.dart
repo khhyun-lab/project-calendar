@@ -179,6 +179,9 @@ void main() {
     await tester.tap(find.text('실행 취소'));
     await tester.pumpAndSettle();
     expect(store.schedules, hasLength(4));
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    expect(find.byType(SnackBar), findsNothing);
 
     await openEditor(tester, store, schedule: all[1]);
     await tester.enterText(find.byKey(const ValueKey('schedule-title')), '수영');

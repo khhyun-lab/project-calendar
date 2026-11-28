@@ -159,6 +159,11 @@ void main() {
         store.schedules.singleWhere((s) => s.startTime.day == 2).displayText,
         '근무',
       );
+      // The undo bar goes away by itself.
+      expect(find.text('실행 취소'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+      expect(find.text('실행 취소'), findsNothing);
       final fromPhoto = ShiftPhotoParser.schedule(
         DateTime(now.year, now.month),
         3,

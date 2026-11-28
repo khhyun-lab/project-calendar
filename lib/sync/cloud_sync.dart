@@ -54,6 +54,9 @@ abstract class SyncCollection {
 }
 
 abstract class CloudRemote {
+  /// Record ids the server cannot store yet (e.g. a column added by a newer
+  /// migration that has not been run). They stay on the device.
+  Future<Set<String>> unsupportedIds(String collection);
   Future<List<SyncRow>> fetch(String collection);
   Future<void> upsert(String collection, String userId, List<SyncRow> rows);
   Future<void> delete(String collection, String userId, List<String> ids);
@@ -134,7 +137,10 @@ class CloudSyncEngine {
     for (final c in collections) {
       final snapshot = await c.readLocal();
       final remoteRows = <String, SyncRow>{};
-      final skip = {...snapshot.unsyncable};
+      final skip = {
+        ...snapshot.unsyncable,
+        ...await remote.unsupportedIds(c.name),
+      };
       for (final raw in await remote.fetch(c.name)) {
         final id = raw['id'];
         if (id is! String) continue;

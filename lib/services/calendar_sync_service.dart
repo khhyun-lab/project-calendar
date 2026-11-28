@@ -39,6 +39,8 @@ class CalendarSyncService {
     required DateTime endDate,
     required ScheduleStore store,
     int colorIndex = 0,
+    // Events AIOS exported itself; importing them would duplicate schedules.
+    Set<String> skipEventIds = const {},
   }) async {
     final hasPermission = await checkAndRequestPermissions();
     if (!hasPermission) {
@@ -58,6 +60,7 @@ class CalendarSyncService {
       final prefix = 'imported_${calendarId}_';
       final fresh = <Schedule>[];
       for (final event in eventsResult.data!) {
+        if (skipEventIds.contains(event.eventId)) continue;
         final schedule = scheduleFromEvent(
           calendarId: calendarId,
           eventId: event.eventId,

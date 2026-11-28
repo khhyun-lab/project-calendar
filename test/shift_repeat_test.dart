@@ -168,7 +168,10 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('근무 반복'));
+      // 근무 반복 now lives in the 더보기 menu.
+      await tester.tap(find.byKey(const ValueKey('shift-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('근무 반복'));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('repeat-duration')));
       await tester.pumpAndSettle();

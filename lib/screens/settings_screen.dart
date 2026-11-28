@@ -4,10 +4,12 @@ import 'package:package_info_plus/package_info_plus.dart';
 
 import '../auth/auth_store.dart';
 import '../services/reminders.dart';
+import '../stores/appearance_store.dart';
 import '../stores/schedule_store.dart';
 import '../theme/app_style.dart';
 import '../widgets/account_section.dart';
 import '../widgets/app_glass.dart';
+import '../widgets/calendar_export_sheet.dart';
 import '../widgets/calendar_import_sheet.dart';
 import 'widget_preview_screen.dart';
 
@@ -180,6 +182,29 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
+  Future<void> _pickAppearance(BuildContext context) async {
+    final store = AppearanceStore.instance;
+    final picked = await showCupertinoModalPopup<ThemeMode>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('화면 모드'),
+        actions: [
+          for (final m in ThemeMode.values)
+            CupertinoActionSheetAction(
+              isDefaultAction: m == store.mode,
+              onPressed: () => Navigator.pop(sheet, m),
+              child: Text(AppearanceStore.label(m)),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('취소'),
+        ),
+      ),
+    );
+    if (picked != null) await store.save(picked);
+  }
+
   Widget _value(String text) => Text(
     text,
     style: TextStyle(fontSize: 17, color: AppColors.secondaryLabel),
@@ -259,6 +284,12 @@ class SettingsScreen extends StatelessWidget {
               onTap: () => CalendarImportSheet.show(context, store),
             ),
             _row(
+              icon: CupertinoIcons.calendar_badge_plus,
+              color: const Color(0xFFFF9500),
+              title: '기기 캘린더로 내보내기',
+              onTap: () => CalendarExportSheet.show(context, store),
+            ),
+            _row(
               icon: CupertinoIcons.square_grid_2x2,
               color: const Color(0xFF5856D6),
               title: '홈 화면 위젯',
@@ -270,6 +301,20 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ]),
+          ListenableBuilder(
+            listenable: AppearanceStore.instance,
+            builder: (context, _) => _section('화면', [
+              _row(
+                icon: CupertinoIcons.circle_lefthalf_fill,
+                color: const Color(0xFF636366),
+                title: '화면 모드',
+                trailing: _value(
+                  AppearanceStore.label(AppearanceStore.instance.mode),
+                ),
+                onTap: () => _pickAppearance(context),
+              ),
+            ]),
+          ),
           AnimatedBuilder(
             animation: ReminderSettingsStore.instance,
             builder: (context, _) => _reminderSection(context),

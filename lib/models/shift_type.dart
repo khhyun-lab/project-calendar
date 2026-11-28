@@ -12,6 +12,9 @@ class ShiftType {
   final bool isOff;
   final int? customColorValue;
   final String? displayText;
+
+  /// Annual leave this shift uses: 0 (none), 0.5 (half day) or 1.
+  final double leaveDays;
   Color get color => customColorValue == null
       ? ScheduleColor.colors[colorIndex.clamp(
           0,
@@ -28,6 +31,7 @@ class ShiftType {
     this.isOff = false,
     this.customColorValue,
     this.displayText,
+    this.leaveDays = 0,
   });
 
   Map<String, dynamic> toJson() => {
@@ -41,6 +45,7 @@ class ShiftType {
     'customColorValue': customColorValue,
     'displayText': displayText,
     'isOff': isOff,
+    if (leaveDays > 0) 'leaveDays': leaveDays,
   };
   factory ShiftType.fromJson(Map<String, dynamic> json) {
     TimeOfDay? time(Object? raw) {
@@ -59,6 +64,11 @@ class ShiftType {
       customColorValue: json['customColorValue'] as int?,
       displayText: json['displayText'] as String?,
       isOff: json['isOff'] == true,
+      leaveDays: switch ((json['leaveDays'] as num?)?.toDouble()) {
+        0.5 => 0.5,
+        1.0 => 1,
+        _ => 0,
+      },
     );
   }
 

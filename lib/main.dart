@@ -18,6 +18,8 @@ import 'repositories/schedule_repository.dart';
 import 'features/life_plan/life_plan_store.dart';
 import 'stores/shift_type_store.dart';
 import 'stores/day_view_store.dart';
+import 'stores/appearance_store.dart';
+import 'features/work/work_store.dart';
 import 'services/reminders.dart';
 
 void main() async {
@@ -38,6 +40,16 @@ void main() async {
     await ReminderSettingsStore.instance.load();
   } catch (_) {
     /* Reminders stay off until set again. */
+  }
+  try {
+    await WorkStore.instance.load();
+  } catch (_) {
+    /* Pay and leave settings start empty. */
+  }
+  try {
+    await AppearanceStore.instance.load();
+  } catch (_) {
+    /* Follow the system setting. */
   }
   try {
     await DayViewStore.instance.load();
@@ -99,7 +111,12 @@ class TodayScheduleApp extends StatelessWidget {
       : null;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: AppearanceStore.instance,
+    builder: (context, _) => _app(AppearanceStore.instance.mode),
+  );
+
+  Widget _app(ThemeMode mode) {
     return MaterialApp(
       title: 'AIOS',
       locale: const Locale('ko', 'KR'),
@@ -109,8 +126,9 @@ class TodayScheduleApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.data(Brightness.light, fontFamily: _fontFamily),
       darkTheme: AppTheme.data(Brightness.dark, fontFamily: _fontFamily),
-      themeMode: ThemeMode.system,
+      themeMode: mode,
       builder: (context, child) => AppTheme(
+        mode: mode,
         child: AppBackdrop(child: GlassAccessibilityScope(child: child!)),
       ),
       home: MainScreen(store: scheduleStore),
