@@ -139,7 +139,7 @@ class _SelectedCenter extends StatelessWidget {
         textAlign: TextAlign.center,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 17,
           fontWeight: FontWeight.w600,
           color: AppColors.label,
@@ -150,7 +150,7 @@ class _SelectedCenter extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Text(
           DayDial.rangeText(schedule, day),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 15,
             color: AppColors.secondaryLabel,
             fontFeatures: [FontFeature.tabularFigures()],
@@ -179,7 +179,7 @@ class _Summary extends StatelessWidget {
     return Text(
       real == 0 ? '일정 없음' : '일정 $real개',
       textAlign: TextAlign.center,
-      style: const TextStyle(fontSize: 17, color: AppColors.secondaryLabel),
+      style: TextStyle(fontSize: 17, color: AppColors.secondaryLabel),
     );
   }
 
@@ -227,10 +227,7 @@ class _Summary extends StatelessWidget {
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 13,
-                color: AppColors.secondaryLabel,
-              ),
+              style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
             ),
           ],
         );
@@ -409,7 +406,9 @@ class DialGeometry {
         fontSize: 12 * scale,
         height: 1.15,
         fontWeight: FontWeight.w600,
-        color: fill.computeLuminance() > 0.5 ? AppColors.label : Colors.white,
+        color: fill.computeLuminance() > 0.5
+            ? const Color(0xFF1C1C1E)
+            : Colors.white,
       );
       final painter = TextPainter(
         text: TextSpan(text: text, style: style),
@@ -459,8 +458,9 @@ class _DialPainter extends CustomPainter {
   _DialPainter(this.g, this.selectedId);
   final DialGeometry g;
   final String? selectedId;
+  final bool dark = AppColors.isDark;
 
-  static const _track = Color(0xFFF0F0F4);
+  static Color get _track => AppColors.track;
 
   Path _arcPath(DialArc a) {
     final rectOut = Rect.fromCircle(center: g.center, radius: a.outer);
@@ -507,7 +507,7 @@ class _DialPainter extends CustomPainter {
     // Separate neighbouring events at their real edges only, so one event
     // split by an overlap still reads as a single band.
     final edge = Paint()
-      ..color = Colors.white
+      ..color = AppDialColors.background
       ..strokeWidth = 1.5;
     for (final a in g.arcs) {
       for (final (show, at) in [
@@ -555,7 +555,7 @@ class _DialPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DialPainter old) =>
-      old.g != g || old.selectedId != selectedId;
+      old.g != g || old.selectedId != selectedId || old.dark != dark;
 }
 
 class _NowPainter extends CustomPainter {
@@ -563,6 +563,7 @@ class _NowPainter extends CustomPainter {
   final DialGeometry g;
   final DateTime day;
   final ValueListenable<DateTime> clock;
+  final bool dark = AppColors.isDark;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -584,5 +585,10 @@ class _NowPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _NowPainter old) =>
-      old.g != g || old.day != day || old.clock != clock;
+      old.g != g || old.day != day || old.clock != clock || old.dark != dark;
+}
+
+/// The dial sits on an AppContentSurface card.
+abstract final class AppDialColors {
+  static Color get background => AppColors.surface;
 }

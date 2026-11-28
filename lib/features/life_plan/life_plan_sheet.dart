@@ -87,12 +87,12 @@ class _LifePlanSheetState extends State<LifePlanSheet> {
               style: TextStyle(fontSize: 23, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '이동과 야간 근무 후 수면 시간을 원형 하루에 함께 표시해요. 원래 일정은 바뀌지 않아요.',
               style: TextStyle(
                 fontSize: 14,
                 height: 1.5,
-                color: Color(0xFF636873),
+                color: AppColors.secondaryLabel,
               ),
             ),
             SwitchListTile(
@@ -195,18 +195,15 @@ class _LifePlanSheetState extends State<LifePlanSheet> {
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
                     '${block.title} · ${clock(block.startTime)}–${clock(block.effectiveEndTime)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF68707A),
+                      color: AppColors.secondaryLabel,
                     ),
                   ),
                 ),
             ],
             if (error != null)
-              Text(
-                error!,
-                style: const TextStyle(color: AppColors.destructive),
-              ),
+              Text(error!, style: TextStyle(color: AppColors.destructive)),
             const SizedBox(height: 20),
             FilledButton(
               onPressed: saving

@@ -7,6 +7,7 @@ import '../../stores/schedule_store.dart';
 import '../../widgets/app_glass.dart';
 import '../../widgets/ledger_entry_sheet.dart';
 import 'event_spending.dart';
+import '../../theme/app_style.dart';
 
 class EventSpendingScreen extends StatefulWidget {
   const EventSpendingScreen({
@@ -67,9 +68,9 @@ class _EventSpendingScreenState extends State<EventSpendingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     '일정에 연결한 지출',
-                    style: TextStyle(color: Color(0xFF68707A)),
+                    style: TextStyle(color: AppColors.secondaryLabel),
                   ),
                   const SizedBox(height: 8),
                   Text(
@@ -89,9 +90,9 @@ class _EventSpendingScreenState extends State<EventSpendingScreen> {
                   const SizedBox(height: 6),
                   Text(
                     '연결하지 않은 지출 ${LedgerEntry.money(report.unlinked)}',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 12,
-                      color: Color(0xFF68707A),
+                      color: AppColors.secondaryLabel,
                     ),
                   ),
                 ],
@@ -122,7 +123,7 @@ class _EventSpendingScreenState extends State<EventSpendingScreen> {
                       const SizedBox(height: 6),
                       Text(
                         '${LedgerEntry.money(group.total)} · ${group.entries.length}건',
-                        style: const TextStyle(color: Color(0xFF007AFF)),
+                        style: TextStyle(color: AppColors.accent),
                       ),
                       for (final entry in group.entries)
                         Material(
@@ -152,12 +153,12 @@ class _EventSpendingScreenState extends State<EventSpendingScreen> {
                 ),
               ),
             const SizedBox(height: 8),
-            const Text(
+            Text(
               '해당 월에 기록한 지출만 집계해요. 일정이 여러 달에 걸쳐 있어도 결제 날짜를 기준으로 나눠요.',
               style: TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: Color(0xFF68707A),
+                color: AppColors.secondaryLabel,
               ),
             ),
           ],

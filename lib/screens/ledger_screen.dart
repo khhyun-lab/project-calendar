@@ -8,6 +8,8 @@ import '../widgets/ledger_entry_sheet.dart';
 import '../widgets/payment_notification_sheet.dart';
 import '../stores/schedule_store.dart';
 import '../features/event_spending/event_spending_screen.dart';
+import '../theme/app_style.dart';
+import '../auth/auth_store.dart';
 
 class LedgerScreen extends StatefulWidget {
   const LedgerScreen({
@@ -88,7 +90,7 @@ class _LedgerScreenState extends State<LedgerScreen>
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 13, color: Color(0xFF747B87)),
+          style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
         ),
         const SizedBox(height: 6),
         FittedBox(
@@ -169,7 +171,7 @@ class _LedgerScreenState extends State<LedgerScreen>
                   key: const ValueKey('ledger-add'),
                   tooltip: '가계부 내역 추가',
                   style: IconButton.styleFrom(
-                    backgroundColor: const Color(0xFF007AFF),
+                    backgroundColor: AppColors.accent,
                     foregroundColor: Colors.white,
                   ),
                   onPressed:
@@ -217,10 +219,13 @@ class _LedgerScreenState extends State<LedgerScreen>
                     ],
                   ),
                   const SizedBox(height: 18),
-                  const Text(
+                  Text(
                     '이번 달 수입 − 지출',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Color(0xFF747B87)),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.secondaryLabel,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   FittedBox(
@@ -228,22 +233,22 @@ class _LedgerScreenState extends State<LedgerScreen>
                     child: Text(
                       LedgerEntry.money(income - expense),
                       key: const ValueKey('ledger-balance'),
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 33,
                         fontWeight: FontWeight.w700,
                         letterSpacing: -1,
-                        color: Color(0xFF202632),
+                        color: AppColors.label,
                       ),
                     ),
                   ),
                   const SizedBox(height: 26),
-                  const Divider(height: 1, color: Color(0xFFEEF0F4)),
+                  Divider(height: 1, color: AppColors.fill),
                   const SizedBox(height: 20),
                   Row(
                     children: [
-                      _total('수입', income, const Color(0xFF007AFF)),
+                      _total('수입', income, AppColors.accent),
                       const SizedBox(width: 20),
-                      _total('지출', expense, const Color(0xFFE5484D)),
+                      _total('지출', expense, AppColors.destructive),
                     ],
                   ),
                 ],
@@ -256,9 +261,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                 color: Colors.transparent,
                 child: ListTile(
                   key: const ValueKey('event-spending-open'),
-                  leading: const Icon(
+                  leading: Icon(
                     CupertinoIcons.calendar,
-                    color: Color(0xFF007AFF),
+                    color: AppColors.accent,
                   ),
                   title: const Text(
                     '일정별 지출',
@@ -312,9 +317,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                 const SizedBox(width: 14),
                 Text(
                   '${entries.length}건',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
-                    color: Color(0xFF747B87),
+                    color: AppColors.secondaryLabel,
                   ),
                 ),
               ],
@@ -347,9 +352,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                   children: [
                     Text(
                       all.isEmpty ? '이번 달 내역 없음' : '이 분류의 내역 없음',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
-                        color: Color(0xFFA1A1A6),
+                        color: AppColors.tertiaryLabel,
                       ),
                     ),
                     if (all.isEmpty)
@@ -365,10 +370,10 @@ class _LedgerScreenState extends State<LedgerScreen>
                 padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
                 child: Text(
                   '${group.key.month}월 ${group.key.day}일 · ${['월', '화', '수', '목', '금', '토', '일'][group.key.weekday - 1]}요일',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF747B87),
+                    color: AppColors.secondaryLabel,
                   ),
                 ),
               ),
@@ -378,9 +383,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                   children: [
                     for (var i = 0; i < group.value.length; i++) ...[
                       if (i > 0)
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.symmetric(horizontal: 18),
-                          child: Divider(height: 1, color: Color(0xFFF0F0F3)),
+                          child: Divider(height: 1, color: AppColors.fill),
                         ),
                       _entryRow(group.value[i]),
                     ],
@@ -390,10 +395,12 @@ class _LedgerScreenState extends State<LedgerScreen>
               const SizedBox(height: 12),
             ],
             const SizedBox(height: 14),
-            const Text(
-              '내역은 이 기기에 저장돼요.',
+            Text(
+              AuthStore.instance.account != null
+                  ? '내역은 로그인한 계정에 백업돼요.'
+                  : '내역은 이 기기에 저장돼요. 로그인하면 계정에 백업돼요.',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: Color(0xFF8E95A1)),
+              style: TextStyle(fontSize: 12, color: AppColors.tertiaryLabel),
             ),
           ],
         ),
@@ -414,16 +421,16 @@ class _LedgerScreenState extends State<LedgerScreen>
             height: 40,
             decoration: BoxDecoration(
               color: entry.kind == LedgerKind.income
-                  ? const Color(0xFFEAF2FF)
-                  : const Color(0xFFF0F2F6),
+                  ? AppColors.accentSoft
+                  : AppColors.fill,
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
               _icon(entry.category),
               size: 20,
               color: entry.kind == LedgerKind.income
-                  ? const Color(0xFF007AFF)
-                  : const Color(0xFF606E83),
+                  ? AppColors.accent
+                  : AppColors.secondaryLabel,
             ),
           ),
           const SizedBox(width: 12),
@@ -447,9 +454,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                       : entry.source == 'notification'
                       ? ' · 알림'
                       : ''}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: Color(0xFF747B87),
+                    color: AppColors.secondaryLabel,
                   ),
                 ),
                 if (entry.scheduleId != null)
@@ -459,10 +466,7 @@ class _LedgerScreenState extends State<LedgerScreen>
                       '일정 · ${entry.scheduleTitle ?? '연결된 일정'}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF007AFF),
-                      ),
+                      style: TextStyle(fontSize: 12, color: AppColors.accent),
                     ),
                   ),
                 if (entry.note.isNotEmpty)
@@ -472,9 +476,9 @@ class _LedgerScreenState extends State<LedgerScreen>
                       entry.note,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Color(0xFF747B87),
+                        color: AppColors.secondaryLabel,
                       ),
                     ),
                   ),
@@ -491,8 +495,8 @@ class _LedgerScreenState extends State<LedgerScreen>
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
                 color: entry.kind == LedgerKind.income
-                    ? const Color(0xFF007AFF)
-                    : const Color(0xFF292D35),
+                    ? AppColors.accent
+                    : AppColors.label,
               ),
             ),
           ),

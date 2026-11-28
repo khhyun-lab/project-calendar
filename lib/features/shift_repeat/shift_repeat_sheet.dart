@@ -137,11 +137,11 @@ class _ShiftRepeatSheetState extends State<ShiftRepeatSheet> {
             ],
           ),
           if (pattern.isEmpty)
-            const Padding(
+            Padding(
               padding: EdgeInsets.symmetric(vertical: 10),
               child: Text(
                 '아래 근무를 순서대로 누르세요. 예: 주간 → 야간 → OFF',
-                style: TextStyle(fontSize: 13, color: Color(0xFF68707A)),
+                style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
               ),
             )
           else
@@ -211,19 +211,19 @@ class _ShiftRepeatSheetState extends State<ShiftRepeatSheet> {
           const SizedBox(height: 16),
           Text(
             '${date(start)} – ${date(end)}',
-            style: const TextStyle(fontSize: 13, color: Color(0xFF68707A)),
+            style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             '해당 날짜의 근무만 바뀌고 일반 일정은 그대로예요.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF68707A)),
+            style: TextStyle(fontSize: 12, color: AppColors.secondaryLabel),
           ),
           if (error != null)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Text(
                 error!,
-                style: const TextStyle(color: AppColors.destructive),
+                style: TextStyle(color: AppColors.destructive),
               ),
             ),
           const SizedBox(height: 20),

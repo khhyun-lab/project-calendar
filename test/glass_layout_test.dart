@@ -91,15 +91,15 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     await tester.pumpWidget(const TodayScheduleApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('나중에'));
+    await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
-    // The import offer is shown once per install, not on every launch.
+    // The first-run guide is shown once per install, not on every launch.
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(const TodayScheduleApp());
     await tester.pumpAndSettle();
-    expect(find.text('나중에'), findsNothing);
+    expect(find.byKey(const ValueKey('onboarding-skip')), findsNothing);
 
     await tester.tap(find.text('하루'));
     await tester.pumpAndSettle();

@@ -193,7 +193,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
             children: [
               Text(
                 '${day.month}월 ${day.day}일',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w600,
                   color: AppColors.label,
@@ -219,7 +219,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   }),
                   if (current != null)
                     ActionChip(
-                      label: const Text(
+                      label: Text(
                         '지우기',
                         style: TextStyle(color: AppColors.destructive),
                       ),
@@ -262,7 +262,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           '근무 종류',
                           style: TextStyle(
@@ -285,7 +285,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   ),
                   const SizedBox(height: 8),
                   if (_shiftTypes.isEmpty)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.symmetric(vertical: 24),
                       child: Center(
                         child: Text(
@@ -325,14 +325,14 @@ class _ShiftScreenState extends State<ShiftScreen> {
                               type.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 17,
                                 color: AppColors.label,
                               ),
                             ),
                             subtitle: Text(
                               timeStr,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
                                 color: AppColors.secondaryLabel,
                               ),
@@ -341,7 +341,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     CupertinoIcons.pencil,
                                     size: 20,
                                     color: AppColors.secondaryLabel,
@@ -354,7 +354,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                   },
                                 ),
                                 IconButton(
-                                  icon: const Icon(
+                                  icon: Icon(
                                     CupertinoIcons.trash,
                                     size: 19,
                                     color: AppColors.destructive,
@@ -540,17 +540,18 @@ class _ShiftScreenState extends State<ShiftScreen> {
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: selected
-                ? const Color(0xFFD8E9FF)
+                ? AppColors.accentSoft
                 : shift?.color.withValues(alpha: 0.12) ??
                       (today
-                          ? const Color(0xFFEAF2FF)
+                          ? AppColors.accentSoft
+                          : AppColors.isDark
+                          ? AppColors.surface
                           : Colors.white.withValues(alpha: 0.35)),
             borderRadius: BorderRadius.circular(AppRadius.small),
             border: Border.all(
               color: selected || today
-                  ? const Color(0xFF007AFF)
-                  : shift?.color.withValues(alpha: 0.28) ??
-                        const Color(0xFFE1E5EB),
+                  ? AppColors.accent
+                  : shift?.color.withValues(alpha: 0.28) ?? AppColors.separator,
               width: selected
                   ? 2
                   : today
@@ -568,10 +569,10 @@ class _ShiftScreenState extends State<ShiftScreen> {
                     fontSize: 12,
                     fontWeight: today ? FontWeight.w700 : FontWeight.w500,
                     color: column == 0
-                        ? const Color(0xFFD44A4A)
+                        ? AppColors.destructive
                         : column == 6
-                        ? const Color(0xFF3478C6)
-                        : const Color(0xFF252A32),
+                        ? AppColors.accent
+                        : AppColors.label,
                   ),
                 ),
               );
@@ -725,10 +726,10 @@ class _ShiftScreenState extends State<ShiftScreen> {
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                         color: col == 0
-                            ? const Color(0xFFD44A4A)
+                            ? AppColors.destructive
                             : col == 6
-                            ? const Color(0xFF3478C6)
-                            : const Color(0xFF69717C),
+                            ? AppColors.accent
+                            : AppColors.secondaryLabel,
                       ),
                     ),
                   ),
@@ -793,7 +794,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                               : '근무를 고르고 날짜를 누르세요',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             color: AppColors.secondaryLabel,
                           ),
@@ -871,7 +872,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                                     _selectedStampType?.id ==
                                                         type.id
                                                 ? _ink(type.color)
-                                                : const Color(0xFF252A32),
+                                                : AppColors.label,
                                           ),
                                         ),
                                         onSelected: (v) => setState(() {

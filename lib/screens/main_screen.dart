@@ -20,6 +20,7 @@ import 'shift_screen.dart';
 import 'settings_screen.dart';
 import '../auth/auth_store.dart';
 import 'ledger_screen.dart';
+import 'onboarding_screen.dart';
 import '../stores/ledger_store.dart';
 import '../repositories/ledger_repository.dart';
 import '../auth/auth_backend.dart';
@@ -27,6 +28,8 @@ import '../sync/app_collections.dart';
 import '../sync/cloud_sync.dart';
 import '../sync/supabase_remote.dart';
 import '../sync/sync_state_database.dart';
+import '../services/reminders.dart';
+import '../theme/app_style.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key, this.store});
@@ -45,7 +48,14 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   StreamSubscription<Uri>? _links;
   final ValueNotifier<String?> _userId = ValueNotifier(null);
   CloudSync? _cloud;
+  late final ReminderScheduler _reminders = ReminderScheduler(
+    store: _scheduleStore,
+    settings: ReminderSettingsStore.instance,
+    sink: LocalNotificationSink.instance,
+  );
+  StreamSubscription<DateTime>? _reminderTaps;
   static const _importPromptKey = 'calendar_import_prompted';
+  static const _onboardedKey = 'aios.onboarded.v1';
 
   @override
   void initState() {
@@ -56,7 +66,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _attachNativeTabs();
     _listenForWidgetLinks();
     _startCloudSync();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOfferImport());
+    _startReminders();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOnboard());
   }
 
   /// Keeps this device's data in step with the signed-in account.
@@ -83,6 +94,19 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       ..afterAccountDeleted = cloud.forgetAccount
       ..addListener(_authChanged);
     _authChanged();
+  }
+
+  Future<void> _startReminders() async {
+    _reminderTaps = LocalNotificationSink.instance.taps.stream.listen((_) {
+      if (!mounted) return;
+      setState(() => _selectedIndex = 1);
+      NativeGlassTabs.select(1);
+    });
+    try {
+      await LocalNotificationSink.instance.init();
+    } catch (_) {}
+    await _scheduleStore.saved;
+    if (mounted) unawaited(_reminders.refresh());
   }
 
   void _authChanged() => _userId.value = AuthStore.instance.account?.id;
@@ -136,6 +160,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
       _cloud!.dispose();
     }
     _userId.dispose();
+    _reminders.dispose();
+    _reminderTaps?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _scheduleStore.removeListener(_showSaveError);
     if (widget.store == null) _scheduleStore.dispose();
@@ -148,6 +174,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       AuthStore.instance.verify();
       _cloud?.syncNow();
+      _reminders.refresh();
     }
     if (state == AppLifecycleState.paused) _autoSyncWidgets();
   }
@@ -159,35 +186,29 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     }
   }
 
-  /// Offered once per install; the same import stays available in 설정.
-  Future<void> _maybeOfferImport() async {
+  /// First launch only. Earlier installs already saw the import prompt and
+  /// skip it; everything here stays available in 설정.
+  Future<void> _maybeOnboard() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (prefs.getBool(_importPromptKey) == true || !mounted) return;
+      if (prefs.getBool(_onboardedKey) == true ||
+          prefs.getBool(_importPromptKey) == true ||
+          !mounted) {
+        return;
+      }
+      await prefs.setBool(_onboardedKey, true);
       await prefs.setBool(_importPromptKey, true);
     } catch (_) {
       return;
     }
     if (!mounted) return;
-    final accepted = await showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialog) => CupertinoAlertDialog(
-        title: const Text('기기 캘린더 일정을 가져올까요?'),
-        content: const Text('나중에 설정에서도 가져올 수 있어요.'),
-        actions: [
-          CupertinoDialogAction(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: const Text('나중에'),
-          ),
-          CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.pop(dialog, true),
-            child: const Text('가져오기'),
-          ),
-        ],
-      ),
-    );
-    if (accepted == true && mounted) {
+    final result = await OnboardingScreen.show(context);
+    if (result == null || !mounted) return;
+    if (result.shiftWorker) {
+      setState(() => _selectedIndex = 2);
+      NativeGlassTabs.select(2);
+    }
+    if (result.importCalendar) {
       CalendarImportSheet.show(context, _scheduleStore);
     }
   }
@@ -212,18 +233,18 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         flexibleSpace: const AppGlass(radius: 0, child: SizedBox.expand()),
-        title: const Text(
+        title: Text(
           'AIOS',
           style: TextStyle(
             fontWeight: FontWeight.w600,
             fontSize: 17,
             letterSpacing: -0.5,
-            color: Color(0xFF1C1C1E),
+            color: AppColors.label,
           ),
         ),
         actions: [
           IconButton(
-            icon: const Icon(CupertinoIcons.gear_alt, color: Color(0xFF1C1C1E)),
+            icon: Icon(CupertinoIcons.gear_alt, color: AppColors.label),
             onPressed: () {
               Navigator.push(
                 context,
@@ -314,7 +335,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(20),
               color: isSelected
-                  ? const Color(0xFF007AFF).withValues(alpha: 0.065)
+                  ? AppColors.accent.withValues(alpha: 0.065)
                   : Colors.transparent,
             ),
             child: Column(
@@ -324,7 +345,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                   isSelected ? activeIcon : icon,
                   size: 22,
                   color: isSelected
-                      ? const Color(0xFF007AFF)
+                      ? AppColors.accent
                       : const Color(0xFF8E8E93),
                 ),
                 const SizedBox(height: 2),
@@ -335,7 +356,7 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
                     height: 1,
                     fontWeight: FontWeight.w600,
                     color: isSelected
-                        ? const Color(0xFF007AFF)
+                        ? AppColors.accent
                         : const Color(0xFF8E8E93),
                   ),
                 ),

@@ -108,7 +108,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             alignment: Alignment.centerLeft,
             child: Text(
               '${_focusedDay.year}년 ${_focusedDay.month}월',
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 22,
                 fontWeight: FontWeight.w700,
                 color: AppColors.label,
@@ -132,7 +132,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         IconButton(
           tooltip: '이전 달',
           visualDensity: VisualDensity.compact,
-          icon: const Icon(
+          icon: Icon(
             CupertinoIcons.chevron_back,
             size: 20,
             color: AppColors.accent,
@@ -142,7 +142,7 @@ class _CalendarScreenState extends State<CalendarScreen>
         IconButton(
           tooltip: '다음 달',
           visualDensity: VisualDensity.compact,
-          icon: const Icon(
+          icon: Icon(
             CupertinoIcons.chevron_forward,
             size: 20,
             color: AppColors.accent,
@@ -191,7 +191,10 @@ class _CalendarScreenState extends State<CalendarScreen>
             fill: isSameDay(day, DateTime.now())
                 ? AppColors.destructive
                 : AppColors.label,
-            color: Colors.white,
+            // Selected-day fill is the label colour, which is white in dark mode.
+            color: AppColors.isDark && !isSameDay(day, DateTime.now())
+                ? Colors.black
+                : Colors.white,
             weight: FontWeight.w600,
           ),
           todayBuilder: (context, day, _) => _dayNumber(
@@ -246,7 +249,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                     child: Text(
                       '${_selectedDay.month}월 ${_selectedDay.day}일 '
                       '${_weekdays[_selectedDay.weekday - 1]}요일',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppColors.secondaryLabel,
@@ -255,7 +258,7 @@ class _CalendarScreenState extends State<CalendarScreen>
                   ),
                   IconButton(
                     tooltip: '일정 추가',
-                    icon: const Icon(
+                    icon: Icon(
                       CupertinoIcons.add,
                       color: AppColors.accent,
                       size: 24,
@@ -267,7 +270,7 @@ class _CalendarScreenState extends State<CalendarScreen>
             ),
             Expanded(
               child: selected.isEmpty
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.only(top: 28),
                       child: Text(
                         '일정 없음',

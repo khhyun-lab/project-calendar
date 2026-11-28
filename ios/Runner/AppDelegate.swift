@@ -1,5 +1,6 @@
 import Flutter
 import UIKit
+import UserNotifications
 import SwiftUI
 import WidgetKit
 import AppIntents
@@ -15,6 +16,8 @@ import PhotosUI
     if #available(iOS 16.0, *) {
       AIOSPaymentShortcuts.updateAppShortcutParameters()
     }
+    // flutter_local_notifications presents reminders while the app is open.
+    UNUserNotificationCenter.current().delegate = self
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 

@@ -1,4 +1,7 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../features/event_repeat/event_repeat.dart';
 
 import '../models/schedule.dart';
 import '../theme/app_style.dart';
@@ -39,16 +42,58 @@ Future<void> editSchedule(
   ScheduleStore store, {
   required DateTime day,
   Schedule? schedule,
+  DateTime? initialStart,
+  DateTime? initialEnd,
 }) async {
-  final result = await ScheduleEditorSheet.show(
+  final repeating = schedule != null && seriesOf(schedule.id) != null;
+  final result = await ScheduleEditorSheet.edit(
     context,
     day: day,
     schedule: schedule,
+    initialStart: initialStart,
+    initialEnd: initialEnd,
     onDelete: schedule == null
         ? null
         : () => deleteScheduleWithUndo(context, store, schedule),
+    onDeleteFollowing: repeating
+        ? () => deleteFollowingWithUndo(context, store, schedule)
+        : null,
   );
-  if (result != null) store.saveSchedule(result);
+  if (result == null) return;
+  if (result.repeat case final rule?) {
+    final all = expandRepeat(result.schedule, rule);
+    store.saveMultipleSchedules(all);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            content: Text(
+              '${rule.frequency.label} 반복 일정 ${all.length}개를 추가했어요',
+            ),
+          ),
+        );
+    }
+  } else if (result.following && schedule != null) {
+    store.saveMultipleSchedules(
+      applyToFollowing(store.schedules, schedule, result.schedule),
+    );
+  } else {
+    store.saveSchedule(result.schedule);
+  }
+}
+
+void _undoSnack(BuildContext context, String text, VoidCallback undo) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        content: Text(text),
+        action: SnackBarAction(label: '실행 취소', onPressed: undo),
+      ),
+    );
 }
 
 void deleteScheduleWithUndo(
@@ -57,17 +102,28 @@ void deleteScheduleWithUndo(
   Schedule schedule,
 ) {
   store.deleteSchedule(schedule.id);
-  final messenger = ScaffoldMessenger.of(context);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(
-    SnackBar(
-      behavior: SnackBarBehavior.floating,
-      content: Text('\'${schedule.title}\' 삭제됨'),
-      action: SnackBarAction(
-        label: '실행 취소',
-        onPressed: () => store.saveSchedule(schedule),
-      ),
-    ),
+  _undoSnack(
+    context,
+    '\'${schedule.title}\' 삭제됨',
+    () => store.saveSchedule(schedule),
+  );
+}
+
+/// Deletes [schedule] and the later occurrences of its repeat.
+void deleteFollowingWithUndo(
+  BuildContext context,
+  ScheduleStore store,
+  Schedule schedule,
+) {
+  final removed = followingInSeries(store.schedules, schedule);
+  store.saveMultipleSchedules(
+    const [],
+    removeIds: {for (final s in removed) s.id},
+  );
+  _undoSnack(
+    context,
+    '\'${schedule.title}\' ${removed.length}개 삭제됨',
+    () => store.saveMultipleSchedules(removed),
   );
 }
 
@@ -111,22 +167,38 @@ class ScheduleList extends StatelessWidget {
                     schedule.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w500,
                       color: AppColors.label,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    schedule.isShift && !isOffShift(schedule)
-                        ? '근무 · $time'
-                        : time,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      color: AppColors.secondaryLabel,
-                      fontFeatures: [FontFeature.tabularFigures()],
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          schedule.isShift && !isOffShift(schedule)
+                              ? '근무 · $time'
+                              : time,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: AppColors.secondaryLabel,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                      if (seriesOf(schedule.id) != null)
+                        Padding(
+                          padding: EdgeInsets.only(left: 6),
+                          child: Icon(
+                            CupertinoIcons.repeat,
+                            size: 13,
+                            semanticLabel: '반복',
+                            color: AppColors.secondaryLabel,
+                          ),
+                        ),
+                    ],
                   ),
                 ],
               ),
@@ -152,7 +224,7 @@ class ScheduleList extends StatelessWidget {
         children: [
           row,
           if (!last)
-            const Divider(
+            Divider(
               height: 0.5,
               thickness: 0.5,
               indent: 30,

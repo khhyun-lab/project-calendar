@@ -8,6 +8,7 @@ import '../../stores/schedule_store.dart';
 import '../../widgets/app_glass.dart';
 import '../../widgets/time_input.dart';
 import 'shift_photo_parser.dart';
+import '../../theme/app_style.dart';
 
 class ShiftPhotoScreen extends StatefulWidget {
   const ShiftPhotoScreen({
@@ -307,12 +308,12 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
             style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 8),
-          const Text(
+          Text(
             '가로에 날짜, 세로에 이름이 있는 표를 지원해요. 사진은 기기에서 처리하며 서버로 보내지 않아요.',
             style: TextStyle(
               fontSize: 14,
               height: 1.5,
-              color: Color(0xFF68707A),
+              color: AppColors.secondaryLabel,
             ),
           ),
           const SizedBox(height: 20),
@@ -346,7 +347,7 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 error!,
-                style: const TextStyle(color: Color(0xFFBE4048), height: 1.5),
+                style: TextStyle(color: AppColors.destructive, height: 1.5),
               ),
             ),
           if (image != null) ...[
@@ -420,12 +421,12 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 '기호를 눌러 시간을 바꿀 수 있어요.',
                 style: TextStyle(
                   fontSize: 12,
                   height: 1.5,
-                  color: Color(0xFF68707A),
+                  color: AppColors.secondaryLabel,
                 ),
               ),
               const SizedBox(height: 8),
@@ -480,7 +481,7 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
                         decoration: BoxDecoration(
                           color: resolve(cell) == null
                               ? const Color(0xFFFFEFE5)
-                              : const Color(0xFFF1F4F8),
+                              : AppColors.fill,
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Column(
@@ -512,13 +513,13 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
                                     : () => setState(
                                         () => overrides[cell.day] = null,
                                       ),
-                                child: const Padding(
+                                child: Padding(
                                   padding: EdgeInsets.only(top: 3),
                                   child: Text(
                                     '빼기',
                                     style: TextStyle(
                                       fontSize: 10,
-                                      color: Color(0xFF68707A),
+                                      color: AppColors.secondaryLabel,
                                     ),
                                   ),
                                 ),
@@ -642,9 +643,9 @@ class _CodeEditorState extends State<_CodeEditor> {
             ),
             const SizedBox(height: 8),
             if (end.hour * 60 + end.minute <= start.hour * 60 + start.minute)
-              const Text(
+              Text(
                 '종료 시간은 다음 날짜로 저장돼요.',
-                style: TextStyle(fontSize: 12, color: Color(0xFF68707A)),
+                style: TextStyle(fontSize: 12, color: AppColors.secondaryLabel),
               ),
           ],
           const SizedBox(height: 20),

@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../theme/app_style.dart';
+
 class LedgerOptionPicker extends StatefulWidget {
   const LedgerOptionPicker({
     super.key,
@@ -23,7 +25,7 @@ class LedgerOptionPicker extends StatefulWidget {
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    backgroundColor: const Color(0xFFF5F5F7),
+    backgroundColor: AppColors.fill,
     builder: (_) => LedgerOptionPicker(
       title: title,
       values: values,
@@ -100,7 +102,7 @@ class _LedgerOptionPickerState extends State<LedgerOptionPicker> {
                         hintText: '새 ${widget.title} 이름',
                         errorText: error,
                         filled: true,
-                        fillColor: Colors.white,
+                        fillColor: AppColors.elevated,
                       ),
                       onSubmitted: (_) => add(),
                     ),
@@ -111,9 +113,12 @@ class _LedgerOptionPickerState extends State<LedgerOptionPicker> {
                       child: Text(saving ? '추가 중…' : '추가하고 사용'),
                     ),
                     const SizedBox(height: 24),
-                    const Text(
+                    Text(
                       '저장된 항목',
-                      style: TextStyle(fontSize: 13, color: Color(0xFF737780)),
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: AppColors.secondaryLabel,
+                      ),
                     ),
                   ],
                 ),
@@ -131,9 +136,9 @@ class _LedgerOptionPickerState extends State<LedgerOptionPicker> {
                   ),
                   contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                   trailing: widget.selected == value
-                      ? const Icon(
+                      ? Icon(
                           CupertinoIcons.checkmark_alt,
-                          color: Color(0xFF007AFF),
+                          color: AppColors.accent,
                         )
                       : null,
                   enabled: !saving,

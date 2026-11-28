@@ -56,7 +56,7 @@ void main() {
         SharedPreferences.setMockInitialValues({});
         await tester.pumpWidget(TodayScheduleApp(scheduleStore: store));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('나중에'));
+        await tester.tap(find.byKey(const ValueKey('onboarding-skip')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('근무표'));
         await tester.pumpAndSettle();

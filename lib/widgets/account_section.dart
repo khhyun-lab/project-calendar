@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../auth/auth_config.dart';
 import '../auth/auth_store.dart';
 import '../sync/cloud_sync.dart';
+import '../theme/app_style.dart';
 
 class AccountSection extends StatelessWidget {
   const AccountSection({super.key, required this.auth, this.cloud});
@@ -25,9 +26,9 @@ class AccountSection extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text(
+            child: Text(
               '계정 삭제',
-              style: TextStyle(color: Color(0xFFBF343A)),
+              style: TextStyle(color: AppColors.destructive),
             ),
           ),
         ],
@@ -51,12 +52,12 @@ class AccountSection extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEAF2FF),
+                    color: AppColors.accentSoft,
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     CupertinoIcons.person_fill,
-                    color: Color(0xFF007AFF),
+                    color: AppColors.accent,
                     size: 24,
                   ),
                 ),
@@ -81,9 +82,9 @@ class AccountSection extends StatelessWidget {
                             account.email!,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
-                              color: Color(0xFF737780),
+                              color: AppColors.secondaryLabel,
                             ),
                           ),
                         ),
@@ -99,9 +100,9 @@ class AccountSection extends StatelessWidget {
             ),
             TextButton(
               onPressed: auth.busy ? null : () => _delete(context),
-              child: const Text(
+              child: Text(
                 '계정 삭제',
-                style: TextStyle(fontSize: 13, color: Color(0xFFBF343A)),
+                style: TextStyle(fontSize: 13, color: AppColors.destructive),
               ),
             ),
           ] else ...[
@@ -110,9 +111,9 @@ class AccountSection extends StatelessWidget {
               style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 7),
-            const Text(
+            Text(
               '사용할 계정으로 계속하세요.',
-              style: TextStyle(fontSize: 14, color: Color(0xFF737780)),
+              style: TextStyle(fontSize: 14, color: AppColors.secondaryLabel),
             ),
             const SizedBox(height: 20),
             for (final provider in SocialProvider.values)
@@ -123,10 +124,10 @@ class AccountSection extends StatelessWidget {
             if (!auth.available)
               Text(
                 auth.startupError ?? '로그인 서비스 준비 중이에요. 로그인 없이도 앱을 사용할 수 있어요.',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   height: 1.5,
-                  color: Color(0xFF737780),
+                  color: AppColors.secondaryLabel,
                 ),
               ),
             if (auth.pendingProvider != null)
@@ -148,10 +149,10 @@ class AccountSection extends StatelessWidget {
                 children: [
                   Text(
                     auth.error!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.4,
-                      color: Color(0xFFBF343A),
+                      color: AppColors.destructive,
                     ),
                   ),
                   if (auth.available)
@@ -166,12 +167,12 @@ class AccountSection extends StatelessWidget {
           if (auth.account != null && _cloud != null)
             _SyncStatus(cloud: _cloud!)
           else
-            const Text(
+            Text(
               '로그인하면 일정·가계부·설정이 계정에 백업되고, 같은 계정으로 로그인한 기기끼리 맞춰져요. 로그인하지 않아도 이 기기에서는 그대로 쓸 수 있어요.',
               style: TextStyle(
                 fontSize: 12,
                 height: 1.5,
-                color: Color(0xFF737780),
+                color: AppColors.secondaryLabel,
               ),
             ),
         ],
@@ -268,12 +269,12 @@ class _SyncStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const grey = Color(0xFF737780);
+    final grey = AppColors.secondaryLabel;
     final (icon, color, text) = switch (cloud.status) {
       SyncStatus.syncing => (null, grey, '동기화 중…'),
       SyncStatus.failed => (
         CupertinoIcons.exclamationmark_circle,
-        const Color(0xFFBF343A),
+        AppColors.destructive,
         cloud.error ?? '동기화하지 못했어요.',
       ),
       _ when cloud.lastSynced != null => (

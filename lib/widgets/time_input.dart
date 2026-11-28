@@ -126,7 +126,7 @@ class _TimeInputState extends State<TimeInput> {
           ],
         ),
         if (!_isValid)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 4),
             child: Text(
               '시간을 확인하세요.',

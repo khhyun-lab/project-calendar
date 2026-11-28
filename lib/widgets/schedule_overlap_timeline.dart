@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../models/schedule.dart';
+import '../theme/app_style.dart';
 
 class ScheduleOverlapTimeline extends StatelessWidget {
   const ScheduleOverlapTimeline({
@@ -33,11 +34,11 @@ class ScheduleOverlapTimeline extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.only(bottom: 12),
           child: Text(
             '하루 일정을 시간순으로 확인하세요.',
-            style: TextStyle(fontSize: 12, color: Color(0xFF737B88)),
+            style: TextStyle(fontSize: 12, color: AppColors.secondaryLabel),
           ),
         ),
         Padding(
@@ -61,9 +62,9 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                             : hour == 24
                             ? TextAlign.right
                             : TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 10,
-                          color: Color(0xFF7A828F),
+                          color: AppColors.secondaryLabel,
                           fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
@@ -91,7 +92,7 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: selectedId == item.id
                           ? item.color.withValues(alpha: .08)
-                          : const Color(0xFFF6F7F9),
+                          : AppColors.fill,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: selectedId == item.id
@@ -110,17 +111,17 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                           children: [
                             Text(
                               item.title,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w600,
-                                color: Color(0xFF252A32),
+                                color: AppColors.label,
                               ),
                             ),
                             Text(
                               timeRange(item),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 12,
-                                color: Color(0xFF606875),
+                                color: AppColors.secondaryLabel,
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
@@ -141,7 +142,7 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                                         'timeline-track-${item.id}',
                                       ),
                                       decoration: BoxDecoration(
-                                        color: const Color(0xFFE9ECF1),
+                                        color: AppColors.fill,
                                         borderRadius: BorderRadius.circular(5),
                                       ),
                                     ),
@@ -152,8 +153,8 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                                       top: 0,
                                       bottom: 0,
                                       width: 1,
-                                      child: const ColoredBox(
-                                        color: Colors.white,
+                                      child: ColoredBox(
+                                        color: AppColors.surface,
                                       ),
                                     ),
                                   Positioned(
@@ -208,8 +209,9 @@ class ScheduleOverlapTimeline extends StatelessWidget {
                                                   top: 0,
                                                   bottom: 0,
                                                   width: 1.5,
-                                                  child: const ColoredBox(
-                                                    color: Color(0xFFE5484D),
+                                                  child: ColoredBox(
+                                                    color:
+                                                        AppColors.destructive,
                                                   ),
                                                 ),
                                               ],

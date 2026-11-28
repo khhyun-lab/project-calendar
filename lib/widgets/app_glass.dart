@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
+import '../theme/app_style.dart';
+
 /// One optical surface. Do not paint an opaque panel behind this widget.
 class AppGlass extends StatelessWidget {
   const AppGlass({
@@ -77,7 +79,7 @@ class AppGlass extends StatelessWidget {
 /// stacking a separate opaque gradient in every tab.
 class AppBackdrop extends StatelessWidget {
   const AppBackdrop({super.key, required this.child});
-  static const backgroundColor = Color(0xFFF0F2F5);
+  static Color get backgroundColor => AppColors.groupedBackground;
 
   final Widget child;
 
@@ -104,7 +106,7 @@ class AppContentSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surface,
         borderRadius: BorderRadius.circular(radius),
       ),
       child: Padding(padding: padding, child: child),

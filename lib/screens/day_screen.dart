@@ -11,7 +11,6 @@ import '../widgets/circular_schedule.dart';
 import '../features/life_plan/life_plan.dart';
 import '../features/life_plan/life_plan_store.dart';
 import '../features/life_plan/life_plan_sheet.dart';
-import '../widgets/schedule_editor_sheet.dart';
 import '../widgets/schedule_list.dart';
 import '../theme/app_style.dart';
 
@@ -133,13 +132,13 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
       LifePlanStore.instance,
     );
     if (!mounted || slot == null) return;
-    final result = await ScheduleEditorSheet.show(
+    await editSchedule(
       context,
+      widget.store,
       day: slot.start,
       initialStart: slot.start,
       initialEnd: slot.start.add(const Duration(hours: 1)),
     );
-    if (result != null && mounted) widget.store.saveSchedule(result);
   }
 
   Future<void> _setView(DayScheduleView view) async {
@@ -190,7 +189,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                       DateUtils.isSameDay(now, _selectedDay)
                           ? '오늘 · ${_formatTime(now)}'
                           : '${_selectedDay.year}년',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         color: AppColors.secondaryLabel,
                         fontFeatures: [FontFeature.tabularFigures()],
@@ -208,7 +207,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                 IconButton(
                   tooltip: '이전 날짜',
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(
+                  icon: Icon(
                     CupertinoIcons.chevron_back,
                     size: 20,
                     color: AppColors.accent,
@@ -218,7 +217,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                 IconButton(
                   tooltip: '다음 날짜',
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(
+                  icon: Icon(
                     CupertinoIcons.chevron_forward,
                     size: 20,
                     color: AppColors.accent,
@@ -236,7 +235,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                     children: [
                       Text(
                         '${_selectedDay.month}월 ${_selectedDay.day}일',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.w700,
                           letterSpacing: -0.5,
@@ -247,7 +246,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
                           '${const ['월', '화', '수', '목', '금', '토', '일'][_selectedDay.weekday - 1]}요일',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 17,
                             color: AppColors.secondaryLabel,
                           ),
@@ -289,7 +288,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                       child: const Text('시간표'),
                     ),
                   ],
-                  icon: const Icon(
+                  icon: Icon(
                     CupertinoIcons.ellipsis_circle,
                     size: 22,
                     color: AppColors.accent,
@@ -313,7 +312,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
             const SizedBox(height: 22),
             Row(
               children: [
-                const Text(
+                Text(
                   '일정',
                   style: TextStyle(
                     fontSize: 20,
@@ -324,7 +323,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                 const SizedBox(width: 6),
                 Text(
                   '${schedules.length}',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     color: AppColors.secondaryLabel,
                   ),
@@ -332,7 +331,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
                 const Spacer(),
                 IconButton(
                   tooltip: '일정 추가',
-                  icon: const Icon(
+                  icon: Icon(
                     CupertinoIcons.add,
                     size: 24,
                     color: AppColors.accent,
@@ -344,7 +343,7 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
             ),
             const SizedBox(height: 4),
             if (schedules.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 20),
                 child: Text(
                   '일정 없음',

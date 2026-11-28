@@ -104,10 +104,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
         Expanded(
           child: Text(
             text,
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppColors.secondaryLabel,
-            ),
+            style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
           ),
         ),
         ?trailing,
@@ -127,7 +124,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
         children: [
           for (var i = 0; i < rows.length; i++) ...[
             if (i > 0)
-              const Divider(
+              Divider(
                 height: 0.5,
                 thickness: 0.5,
                 indent: 16,
@@ -157,12 +154,12 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
               children: [
                 Text(
                   title,
-                  style: const TextStyle(fontSize: 17, color: AppColors.label),
+                  style: TextStyle(fontSize: 17, color: AppColors.label),
                 ),
                 if (subtitle != null)
                   Text(
                     subtitle,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       color: AppColors.secondaryLabel,
                     ),
@@ -171,7 +168,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
             ),
           ),
           if (checked)
-            const Icon(
+            Icon(
               CupertinoIcons.checkmark_alt,
               size: 20,
               color: AppColors.accent,
@@ -193,7 +190,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
         padding: const EdgeInsets.symmetric(vertical: 32),
         child: Column(
           children: [
-            const Text(
+            Text(
               '캘린더 접근이 꺼져 있어요',
               style: TextStyle(
                 fontSize: 17,
@@ -202,7 +199,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
               ),
             ),
             const SizedBox(height: 6),
-            const Text(
+            Text(
               '설정 > AIOS > 캘린더에서 허용한 뒤 다시 시도해 주세요.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 15, color: AppColors.secondaryLabel),
@@ -217,7 +214,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
       );
     }
     if (_calendars.isEmpty) {
-      return const Padding(
+      return Padding(
         padding: EdgeInsets.symmetric(vertical: 40),
         child: Center(
           child: Text(
@@ -291,7 +288,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
             ),
           ),
         ]),
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
           child: Text(
             '같은 기간을 다시 가져오면 원본에서 지운 일정은 여기서도 지워져요.',
@@ -323,7 +320,7 @@ class _CalendarImportSheetState extends State<CalendarImportSheet> {
                   onPressed: () => Navigator.pop(context),
                   child: const Text('취소'),
                 ),
-                const Expanded(
+                Expanded(
                   child: Text(
                     '캘린더 가져오기',
                     textAlign: TextAlign.center,

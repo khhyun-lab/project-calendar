@@ -9,6 +9,7 @@ import '../models/payment_notification.dart';
 import '../stores/ledger_store.dart';
 import '../models/schedule.dart';
 import 'ledger_entry_sheet.dart';
+import '../theme/app_style.dart';
 
 class PaymentNotificationSheet extends StatefulWidget {
   const PaymentNotificationSheet({
@@ -26,7 +27,7 @@ class PaymentNotificationSheet extends StatefulWidget {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xFFF5F5F7),
+    backgroundColor: AppColors.fill,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
@@ -123,12 +124,12 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                 ],
               ),
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 '한 번 연결하면 결제 알림이 자동으로 기록돼요. 확인이 필요한 것만 여기 남아요.',
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
-                  color: Color(0xFF646B77),
+                  color: AppColors.secondaryLabel,
                 ),
               ),
               if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
@@ -138,7 +139,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                   child: FilledButton.icon(
                     key: const ValueKey('payment-shortcut-install'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF007AFF),
+                      backgroundColor: AppColors.accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -169,12 +170,12 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   '파일을 단축어에 추가한 뒤 사용할 금융 앱과 알림 자동화를 한 번 설정해 주세요. 은행 알림을 직접 입력할 필요는 없어요.',
                   style: TextStyle(
                     fontSize: 12,
                     height: 1.5,
-                    color: Color(0xFF646B77),
+                    color: AppColors.secondaryLabel,
                   ),
                 ),
               ],
@@ -193,7 +194,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.surface,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
@@ -213,9 +214,9 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                                         : item.sourceApp,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
-                                      color: Color(0xFF737780),
+                                      color: AppColors.secondaryLabel,
                                     ),
                                   ),
                                   const SizedBox(height: 5),
@@ -226,11 +227,11 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                                     style: const TextStyle(fontSize: 14),
                                   ),
                                   const SizedBox(height: 8),
-                                  const Text(
+                                  Text(
                                     '분석하고 확인',
                                     style: TextStyle(
                                       fontSize: 13,
-                                      color: Color(0xFF007AFF),
+                                      color: AppColors.accent,
                                     ),
                                   ),
                                 ],
@@ -250,10 +251,10 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                                       );
                                     }
                                   },
-                            icon: const Icon(
+                            icon: Icon(
                               CupertinoIcons.xmark,
                               size: 15,
-                              color: Color(0xFF8D929C),
+                              color: AppColors.tertiaryLabel,
                             ),
                           ),
                         ],
@@ -279,7 +280,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                       counterText: '',
                       errorText: _error,
                       filled: true,
-                      fillColor: Colors.white,
+                      fillColor: AppColors.elevated,
                       contentPadding: const EdgeInsets.all(18),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -297,7 +298,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                     child: FilledButton(
                       key: const ValueKey('payment-notification-parse'),
                       style: FilledButton.styleFrom(
-                        backgroundColor: const Color(0xFF007AFF),
+                        backgroundColor: AppColors.accent,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -323,7 +324,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                     '은행·카드사 알림 연결하기',
                     style: TextStyle(fontSize: 15),
                   ),
-                  children: const [
+                  children: [
                     Text(
                       '1. 위 설치 파일을 단축어에 추가하세요. 공유 화면에서 단축어로 열거나 파일에 저장한 뒤 여세요.\n\n'
                       '2. 단축어 편집 → 자동화 → 알림에서 사용할 은행·카드사 앱을 선택하고, 승인·결제 등 관련 알림으로 필터링하세요. 제목·부제·본문 중 결제 정보가 담긴 내용을 단축어 입력에 연결하세요.\n\n'
@@ -335,7 +336,7 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                       style: TextStyle(
                         fontSize: 13,
                         height: 1.5,
-                        color: Color(0xFF646B77),
+                        color: AppColors.secondaryLabel,
                       ),
                     ),
                   ],

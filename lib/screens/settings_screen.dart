@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../auth/auth_store.dart';
+import '../services/reminders.dart';
 import '../stores/schedule_store.dart';
 import '../theme/app_style.dart';
 import '../widgets/account_section.dart';
@@ -29,7 +30,7 @@ class SettingsScreen extends StatelessWidget {
     for (var i = 0; i < rows.length; i++) {
       if (i > 0) {
         children.add(
-          const Divider(
+          Divider(
             height: 0.5,
             thickness: 0.5,
             indent: 60,
@@ -49,10 +50,7 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.only(left: 16, bottom: 6),
               child: Text(
                 title,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: AppColors.secondaryLabel,
-                ),
+                style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
               ),
             ),
           Container(
@@ -96,13 +94,13 @@ class SettingsScreen extends StatelessWidget {
           Expanded(
             child: Text(
               title,
-              style: const TextStyle(fontSize: 17, color: AppColors.label),
+              style: TextStyle(fontSize: 17, color: AppColors.label),
             ),
           ),
           ?trailing,
           if (onTap != null) ...[
             const SizedBox(width: 6),
-            const Icon(
+            Icon(
               CupertinoIcons.chevron_forward,
               size: 15,
               color: AppColors.tertiaryLabel,
@@ -112,6 +110,133 @@ class SettingsScreen extends StatelessWidget {
       ),
     ),
   );
+
+  static Future<void> _saveReminders(
+    BuildContext context,
+    ReminderSettings value,
+  ) async {
+    try {
+      await ReminderSettingsStore.instance.save(value);
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('알림 설정을 저장하지 못했어요.')));
+      }
+    }
+  }
+
+  Future<void> _toggleReminders(BuildContext context, bool on) async {
+    final current = ReminderSettingsStore.instance.settings;
+    if (on && !await LocalNotificationSink.instance.requestPermission()) {
+      if (!context.mounted) return;
+      await showCupertinoDialog<void>(
+        context: context,
+        builder: (dialog) => CupertinoAlertDialog(
+          title: const Text('알림이 꺼져 있어요'),
+          content: const Text('설정 > AIOS > 알림에서 허용한 뒤 다시 켜 주세요.'),
+          actions: [
+            CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (context.mounted) {
+      await _saveReminders(context, current.copyWith(enabled: on));
+    }
+  }
+
+  Future<void> _pickLead(
+    BuildContext context, {
+    required String title,
+    required List<int?> choices,
+    required int? selected,
+    required ReminderSettings Function(int?) apply,
+  }) async {
+    final picked = await showCupertinoModalPopup<(int?,)>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: Text(title),
+        actions: [
+          for (final m in choices)
+            CupertinoActionSheetAction(
+              isDefaultAction: m == selected,
+              onPressed: () => Navigator.pop(sheet, (m,)),
+              child: Text(ReminderSettings.leadLabel(m)),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('취소'),
+        ),
+      ),
+    );
+    if (picked != null && context.mounted) {
+      await _saveReminders(context, apply(picked.$1));
+    }
+  }
+
+  Widget _value(String text) => Text(
+    text,
+    style: TextStyle(fontSize: 17, color: AppColors.secondaryLabel),
+  );
+
+  Widget _reminderSection(BuildContext context) {
+    final s = ReminderSettingsStore.instance.settings;
+    return _section('알림', [
+      _row(
+        icon: CupertinoIcons.bell_fill,
+        color: const Color(0xFFFF9500),
+        title: '일정 알림',
+        trailing: CupertinoSwitch(
+          key: const ValueKey('reminders-enabled'),
+          value: s.enabled,
+          onChanged: (on) => _toggleReminders(context, on),
+        ),
+      ),
+      if (s.enabled) ...[
+        _row(
+          icon: CupertinoIcons.calendar,
+          color: AppColors.accent,
+          title: '일정',
+          trailing: _value(ReminderSettings.leadLabel(s.eventLead)),
+          onTap: () => _pickLead(
+            context,
+            title: '일정 시작 전 알림',
+            choices: ReminderSettings.eventChoices,
+            selected: s.eventLead,
+            apply: (m) => s.copyWith(eventLead: () => m),
+          ),
+        ),
+        _row(
+          icon: CupertinoIcons.briefcase_fill,
+          color: const Color(0xFF34A853),
+          title: '근무',
+          trailing: _value(ReminderSettings.leadLabel(s.shiftLead)),
+          onTap: () => _pickLead(
+            context,
+            title: '근무 시작 전 알림',
+            choices: ReminderSettings.shiftChoices,
+            selected: s.shiftLead,
+            apply: (m) => s.copyWith(shiftLead: () => m),
+          ),
+        ),
+        _row(
+          icon: CupertinoIcons.sun_max_fill,
+          color: const Color(0xFFAF52DE),
+          title: '종일 일정 · 당일 오전 9시',
+          trailing: CupertinoSwitch(
+            value: s.allDay,
+            onChanged: (on) => _saveReminders(context, s.copyWith(allDay: on)),
+          ),
+        ),
+      ],
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) => AppBackdrop(
@@ -145,6 +270,10 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ]),
+          AnimatedBuilder(
+            animation: ReminderSettingsStore.instance,
+            builder: (context, _) => _reminderSection(context),
+          ),
           _section('계정', [AccountSection(auth: auth ?? AuthStore.instance)]),
           _section(null, [
             _row(
@@ -155,7 +284,7 @@ class SettingsScreen extends StatelessWidget {
                 future: _version(),
                 builder: (context, snapshot) => Text(
                   snapshot.data ?? '',
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 17,
                     color: AppColors.secondaryLabel,
                     fontFeatures: [FontFeature.tabularFigures()],

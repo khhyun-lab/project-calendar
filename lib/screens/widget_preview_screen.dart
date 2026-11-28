@@ -251,7 +251,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      const Text(
+                      Text(
                         '미리보기에서 볼 시각을 정해요.',
                         style: TextStyle(
                           fontSize: 13,

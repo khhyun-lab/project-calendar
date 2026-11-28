@@ -7,6 +7,7 @@ import '../stores/ledger_store.dart';
 import '../models/schedule.dart';
 import '../stores/ledger_options_store.dart';
 import 'ledger_option_picker.dart';
+import '../theme/app_style.dart';
 
 class LedgerEntrySheet extends StatefulWidget {
   const LedgerEntrySheet({
@@ -41,7 +42,7 @@ class LedgerEntrySheet extends StatefulWidget {
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    backgroundColor: const Color(0xFFF5F5F7),
+    backgroundColor: AppColors.fill,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
     ),
@@ -149,7 +150,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('삭제', style: TextStyle(color: Color(0xFFE5484D))),
+            child: Text('삭제', style: TextStyle(color: AppColors.destructive)),
           ),
         ],
       ),
@@ -218,10 +219,10 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
     contentPadding: EdgeInsets.zero,
     title: Text(title, style: const TextStyle(fontSize: 15)),
     subtitle: Text(value, maxLines: 2, overflow: TextOverflow.ellipsis),
-    trailing: const Icon(
+    trailing: Icon(
       CupertinoIcons.add_circled,
       size: 22,
-      color: Color(0xFF007AFF),
+      color: AppColors.accent,
     ),
     enabled: !_saving,
     onTap: () => _pickOption(category),
@@ -319,7 +320,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
   Widget _group(Widget child) => SizedBox(
     width: double.infinity,
     child: Material(
-      color: Colors.white,
+      color: AppColors.surface,
       borderRadius: BorderRadius.circular(12),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -350,7 +351,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                     width: 34,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFD4D5DA),
+                      color: AppColors.separator,
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -376,7 +377,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                       tooltip: '내역 닫기',
                       onPressed: _saving ? null : () => Navigator.pop(context),
                       style: IconButton.styleFrom(
-                        backgroundColor: const Color(0xFFE8E9ED),
+                        backgroundColor: AppColors.fill,
                       ),
                       icon: const Icon(CupertinoIcons.xmark, size: 16),
                     ),
@@ -406,10 +407,10 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                 if (widget.reviewMessage != null) ...[
                   Text(
                     widget.reviewMessage!,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 13,
                       height: 1.5,
-                      color: Color(0xFF646B77),
+                      color: AppColors.secondaryLabel,
                     ),
                   ),
                   const SizedBox(height: 16),
@@ -434,9 +435,9 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                         ),
                         decoration: _decoration('0').copyWith(
                           suffixText: '원',
-                          suffixStyle: const TextStyle(
+                          suffixStyle: TextStyle(
                             fontSize: 17,
-                            color: Color(0xFF737780),
+                            color: AppColors.secondaryLabel,
                           ),
                         ),
                         validator: (value) {
@@ -450,7 +451,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                               : null;
                         },
                       ),
-                      const Divider(height: 1, color: Color(0xFFF0F0F3)),
+                      Divider(height: 1, color: AppColors.fill),
                       TextFormField(
                         key: const ValueKey('ledger-title'),
                         controller: _title,
@@ -500,24 +501,22 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       '${_date.year}.${_date.month.toString().padLeft(2, '0')}.${_date.day.toString().padLeft(2, '0')}',
-                                      style: const TextStyle(
-                                        color: Color(0xFF007AFF),
-                                      ),
+                                      style: TextStyle(color: AppColors.accent),
                                     ),
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 8),
-                              const Icon(
+                              Icon(
                                 CupertinoIcons.chevron_forward,
                                 size: 13,
-                                color: Color(0xFFA2A5AE),
+                                color: AppColors.tertiaryLabel,
                               ),
                             ],
                           ),
                         ),
                       ),
-                      const Divider(height: 1, color: Color(0xFFF0F0F3)),
+                      Divider(height: 1, color: AppColors.fill),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         key: const ValueKey('ledger-schedule-link'),
@@ -532,9 +531,9 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                         ),
                         onTap: _saving ? null : _pickSchedule,
                       ),
-                      const Divider(height: 1, color: Color(0xFFF0F0F3)),
+                      Divider(height: 1, color: AppColors.fill),
                       _optionRow('분류', _category, true),
-                      const Divider(height: 1, color: Color(0xFFF0F0F3)),
+                      Divider(height: 1, color: AppColors.fill),
                       _optionRow('결제 수단', _payment, false),
                     ],
                   ),
@@ -555,7 +554,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                     padding: const EdgeInsets.only(top: 12),
                     child: Text(
                       _error!,
-                      style: const TextStyle(color: Color(0xFFBF343A)),
+                      style: TextStyle(color: AppColors.destructive),
                     ),
                   ),
                 const SizedBox(height: 24),
@@ -565,7 +564,7 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                     key: const ValueKey('ledger-save'),
                     onPressed: _saving ? null : _save,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF007AFF),
+                      backgroundColor: AppColors.accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
@@ -589,9 +588,9 @@ class _LedgerEntrySheetState extends State<LedgerEntrySheet> {
                     child: TextButton(
                       key: const ValueKey('ledger-delete'),
                       onPressed: _saving ? null : _delete,
-                      child: const Text(
+                      child: Text(
                         '내역 삭제',
-                        style: TextStyle(color: Color(0xFFBF343A)),
+                        style: TextStyle(color: AppColors.destructive),
                       ),
                     ),
                   ),

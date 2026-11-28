@@ -1,12 +1,25 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../features/event_repeat/event_repeat.dart';
 import '../models/schedule.dart';
 import '../models/schedule_color.dart';
 import '../models/shift_type.dart';
 import '../theme/app_style.dart';
 import 'schedule_color_palette.dart';
 import 'schedule_color_picker.dart';
+
+/// What the editor produced for an event.
+class ScheduleEdit {
+  const ScheduleEdit(this.schedule, {this.repeat, this.following = false});
+  final Schedule schedule;
+
+  /// New events only: also create the repeats.
+  final RepeatRule? repeat;
+
+  /// Editing a repeat: apply to this and the following occurrences.
+  final bool following;
+}
 
 class ScheduleEditorSheet extends StatefulWidget {
   const ScheduleEditorSheet({
@@ -18,6 +31,7 @@ class ScheduleEditorSheet extends StatefulWidget {
     this.shiftTypeMode = false,
     this.initialOff = false,
     this.onDelete,
+    this.onDeleteFollowing,
   });
   final DateTime day;
   final Schedule? schedule;
@@ -26,6 +40,9 @@ class ScheduleEditorSheet extends StatefulWidget {
 
   /// Called after the user confirms deletion. Shown only when non-null.
   final VoidCallback? onDelete;
+
+  /// For a repeating event: delete it and the later occurrences.
+  final VoidCallback? onDeleteFollowing;
 
   static Future<T?> _present<T>(BuildContext context, Widget sheet) =>
       showModalBottomSheet<T>(
@@ -97,7 +114,24 @@ class ScheduleEditorSheet extends StatefulWidget {
     DateTime? initialStart,
     DateTime? initialEnd,
     VoidCallback? onDelete,
-  }) => _present<Schedule>(
+  }) => edit(
+    context,
+    day: day,
+    schedule: schedule,
+    initialStart: initialStart,
+    initialEnd: initialEnd,
+    onDelete: onDelete,
+  ).then((r) => r?.schedule);
+
+  static Future<ScheduleEdit?> edit(
+    BuildContext context, {
+    required DateTime day,
+    Schedule? schedule,
+    DateTime? initialStart,
+    DateTime? initialEnd,
+    VoidCallback? onDelete,
+    VoidCallback? onDeleteFollowing,
+  }) => _present<ScheduleEdit>(
     context,
     ScheduleEditorSheet(
       day: day,
@@ -105,6 +139,7 @@ class ScheduleEditorSheet extends StatefulWidget {
       initialStart: initialStart,
       initialEnd: initialEnd,
       onDelete: onDelete,
+      onDeleteFollowing: onDeleteFollowing,
     ),
   );
 
@@ -124,8 +159,12 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
   late int _color;
   int? _customColorValue;
   bool _invalidTitle = false;
+  RepeatFrequency? _repeat;
+  late DateTime _repeatUntil;
 
   bool get _isNew => widget.schedule == null;
+  bool get _inSeries =>
+      widget.schedule != null && seriesOf(widget.schedule!.id) != null;
   bool get _shiftMode => widget.shiftTypeMode;
 
   Color get _selectedColor => _customColorValue == null
@@ -141,10 +180,18 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     if (_allDay) {
       return DateUtils.dateOnly(_end).isBefore(DateUtils.dateOnly(_start))
           ? '종료일이 시작일보다 빨라요.'
-          : null;
+          : _repeatError;
     }
     if (_end.isAtSameMomentAs(_start)) return '시작과 종료 시간이 같아요.';
     if (_end.isBefore(_start)) return '종료 시간이 시작 시간보다 빨라요.';
+    return _repeatError;
+  }
+
+  String? get _repeatError {
+    if (_repeat == null) return null;
+    if (_repeatUntil.isBefore(DateUtils.dateOnly(_start))) {
+      return '반복 종료일이 시작일보다 빨라요.';
+    }
     return null;
   }
 
@@ -171,6 +218,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     if (_allDay) {
       _end = DateUtils.dateOnly(_end).subtract(const Duration(days: 1));
     }
+    _repeatUntil = RepeatRule.defaultUntil(_start);
   }
 
   @override
@@ -246,7 +294,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                       child: Text(
                         title,
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
                           color: AppColors.label,
@@ -311,7 +359,40 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     }
   }
 
+  /// Returns null when cancelled, otherwise whether to include the
+  /// following occurrences.
+  Future<bool?> _askScope({required bool delete}) =>
+      showCupertinoModalPopup<bool>(
+        context: context,
+        builder: (sheet) => CupertinoActionSheet(
+          message: const Text('반복되는 일정이에요.'),
+          actions: [
+            CupertinoActionSheetAction(
+              isDestructiveAction: delete,
+              onPressed: () => Navigator.pop(sheet, false),
+              child: Text(delete ? '이 일정만 삭제' : '이 일정만 저장'),
+            ),
+            CupertinoActionSheetAction(
+              isDestructiveAction: delete,
+              onPressed: () => Navigator.pop(sheet, true),
+              child: Text(delete ? '이후 일정 모두 삭제' : '이후 일정 모두 저장'),
+            ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(sheet),
+            child: const Text('취소'),
+          ),
+        ),
+      );
+
   Future<void> _confirmDelete() async {
+    if (_inSeries && widget.onDeleteFollowing != null) {
+      final following = await _askScope(delete: true);
+      if (following == null || !mounted) return;
+      (following ? widget.onDeleteFollowing! : widget.onDelete!)();
+      Navigator.pop(context);
+      return;
+    }
     final shift = _shiftMode;
     final confirmed = await showCupertinoDialog<bool>(
       context: context,
@@ -336,7 +417,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     Navigator.pop(context);
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (_title.text.trim().isEmpty) {
       setState(() => _invalidTitle = true);
       return;
@@ -361,21 +442,128 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
       );
       return;
     }
+    final schedule = Schedule(
+      id:
+          widget.schedule?.id ??
+          DateTime.now().microsecondsSinceEpoch.toString(),
+      title: _title.text.trim(),
+      displayText: text.isEmpty ? null : text,
+      startTime: _savedStart,
+      endTime: _savedEnd,
+      colorIndex: _color,
+      customColorValue: _customColorValue,
+      isShift: widget.schedule?.isShift ?? false,
+      shiftTypeId: widget.schedule?.shiftTypeId,
+    );
+    var following = false;
+    if (_inSeries) {
+      final scope = await _askScope(delete: false);
+      if (scope == null || !mounted) return;
+      following = scope;
+    }
+    if (!mounted) return;
     Navigator.pop(
       context,
-      Schedule(
-        id:
-            widget.schedule?.id ??
-            DateTime.now().microsecondsSinceEpoch.toString(),
-        title: _title.text.trim(),
-        displayText: text.isEmpty ? null : text,
-        startTime: _savedStart,
-        endTime: _savedEnd,
-        colorIndex: _color,
-        customColorValue: _customColorValue,
-        isShift: widget.schedule?.isShift ?? false,
-        shiftTypeId: widget.schedule?.shiftTypeId,
+      ScheduleEdit(
+        schedule,
+        repeat: _repeat == null ? null : RepeatRule(_repeat!, _repeatUntil),
+        following: following,
       ),
+    );
+  }
+
+  Future<void> _pickRepeat() async {
+    FocusScope.of(context).unfocus();
+    final picked = await showCupertinoModalPopup<(RepeatFrequency?,)>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text('반복'),
+        actions: [
+          for (final f in <RepeatFrequency?>[null, ...RepeatFrequency.values])
+            CupertinoActionSheetAction(
+              isDefaultAction: f == _repeat,
+              onPressed: () => Navigator.pop(sheet, (f,)),
+              child: Text(f?.label ?? '안 함'),
+            ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          onPressed: () => Navigator.pop(sheet),
+          child: const Text('취소'),
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _repeat = picked.$1);
+  }
+
+  Future<void> _pickRepeatUntil() async {
+    final chosen = await _pick(
+      title: '반복 종료',
+      initial: _repeatUntil,
+      mode: CupertinoDatePickerMode.date,
+    );
+    if (chosen != null && mounted) {
+      setState(() => _repeatUntil = DateUtils.dateOnly(chosen));
+    }
+  }
+
+  Widget _valueRow(String label, String value, VoidCallback onTap, Key key) =>
+      InkWell(
+        key: key,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 17, color: AppColors.label),
+                ),
+              ),
+              Text(
+                value,
+                style: TextStyle(fontSize: 17, color: AppColors.secondaryLabel),
+              ),
+              const SizedBox(width: 6),
+              Icon(
+                CupertinoIcons.chevron_forward,
+                size: 14,
+                color: AppColors.tertiaryLabel,
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _repeatSection() {
+    if (_shiftMode) return const SizedBox.shrink();
+    if (!_isNew) {
+      if (!_inSeries) return const SizedBox.shrink();
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text(
+          '반복 일정이에요. 저장하거나 삭제할 때 이후 일정에도 적용할지 고를 수 있어요.',
+          style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 24),
+      child: _group([
+        _valueRow(
+          '반복',
+          _repeat?.label ?? '안 함',
+          _pickRepeat,
+          const ValueKey('schedule-repeat'),
+        ),
+        if (_repeat != null)
+          _valueRow(
+            '반복 종료',
+            '${_repeatUntil.year}년 ${_date(_repeatUntil)}',
+            _pickRepeatUntil,
+            const ValueKey('schedule-repeat-until'),
+          ),
+      ]),
     );
   }
 
@@ -386,7 +574,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     for (var i = 0; i < rows.length; i++) {
       if (i > 0) {
         children.add(
-          const Divider(
+          Divider(
             height: 1,
             thickness: 0.5,
             indent: 16,
@@ -421,10 +609,10 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
       maxLength: maxLength,
       textInputAction: TextInputAction.next,
       onChanged: onChanged,
-      style: const TextStyle(fontSize: 17, color: AppColors.label),
+      style: TextStyle(fontSize: 17, color: AppColors.label),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: const TextStyle(color: AppColors.tertiaryLabel),
+        hintStyle: TextStyle(color: AppColors.tertiaryLabel),
         errorText: error,
         counterText: '',
         border: InputBorder.none,
@@ -449,7 +637,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
         Expanded(
           child: Text(
             label,
-            style: const TextStyle(fontSize: 17, color: AppColors.label),
+            style: TextStyle(fontSize: 17, color: AppColors.label),
           ),
         ),
         CupertinoSwitch(key: key, value: value, onChanged: onChanged),
@@ -497,7 +685,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
         children: [
           Text(
             start ? '시작' : '종료',
-            style: const TextStyle(fontSize: 17, color: AppColors.label),
+            style: TextStyle(fontSize: 17, color: AppColors.label),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -508,7 +696,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 if (_shiftMode && !start && !DateUtils.isSameDay(_start, _end))
-                  const Text(
+                  Text(
                     '다음 날',
                     style: TextStyle(
                       fontSize: 15,
@@ -543,7 +731,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
     child: Text(
       text,
-      style: const TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
+      style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
     ),
   );
 
@@ -564,7 +752,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
             child: Text(
               title,
               textAlign: TextAlign.center,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w600,
                 color: AppColors.label,
@@ -645,12 +833,13 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                       if (showTimes) _whenRow(true),
                       if (showTimes) _whenRow(false),
                     ]),
+                    _repeatSection(),
                     if (_timeError != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                         child: Text(
                           _timeError!,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 13,
                             color: AppColors.destructive,
                           ),
@@ -693,7 +882,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                           padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
                           child: Row(
                             children: [
-                              const Expanded(
+                              Expanded(
                                 child: Text(
                                   '직접 선택',
                                   style: TextStyle(
@@ -704,7 +893,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                               ),
                               Text(
                                 '#${_selectedColor.toARGB32().toRadixString(16).substring(2).toUpperCase()}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 15,
                                   color: AppColors.secondaryLabel,
                                   fontFeatures: [FontFeature.tabularFigures()],
@@ -720,7 +909,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                                 ),
                               ),
                               const SizedBox(width: 6),
-                              const Icon(
+                              Icon(
                                 CupertinoIcons.chevron_forward,
                                 size: 14,
                                 color: AppColors.tertiaryLabel,
@@ -741,7 +930,7 @@ class _ScheduleEditorSheetState extends State<ScheduleEditorSheet> {
                             child: Text(
                               _shiftMode ? '근무 종류 삭제' : '일정 삭제',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 17,
                                 color: AppColors.destructive,
                               ),
