@@ -10,13 +10,15 @@
 - 인증 서버는 Supabase Free를 기준으로 합니다. 현재 월 50,000 활성 사용자 한도가 적용됩니다. 비활성 프로젝트는 일시 중지될 수 있습니다.
 - Apple API 호출료와 별개로, 실제 Apple 로그인 설정/앱 배포에는 Apple Developer Program 유료 멤버십이 필요합니다(통상 연 US$99, 국가·면제 여부 확인).
 - 유료 플랜 가입이나 결제는 코드에서 수행하지 않습니다. Free 한도를 넘겨 운영할 계획이면 먼저 요금을 재확인하세요.
-- 이번 구현은 모바일 앱의 계정 로그인입니다. 기존 일정·가계부 SQLite를 서버에 보내거나 사용자별로 분리·동기화하지 않습니다. 기기 로컬 데이터는 로그인/로그아웃/계정 삭제 후에도 유지됩니다.
+- 로그인하면 일정·가계부·설정(생활 계획, 근무 종류, 가계부 분류)이 계정에 백업되고 같은 계정의 기기끼리 동기화됩니다(`lib/sync/`). 앱은 계속 기기 저장소를 먼저 쓰고, 로그인 직후·수정 2초 뒤·앱 복귀 시 서버와 맞춥니다. 결제 알림 원문(payment_inbox)은 서버에 보내지 않습니다.
+- 처음 로그인한 기기는 로컬 데이터를 계정에 합치고(같은 항목은 계정 쪽 우선), 다른 계정으로 로그인하면 그 계정의 데이터로 바뀝니다. 로그아웃 전에 남은 변경을 올리고, 기기 데이터는 로그아웃/계정 삭제 후에도 남습니다.
 
 공식 정보: [Supabase 가격](https://supabase.com/pricing), [Apple 멤버십](https://developer.apple.com/programs/).
 
 ## 1. Supabase 프로젝트
 
 1. 본인 계정으로 Free 프로젝트를 만듭니다. 유료 업그레이드 없이 시작합니다.
+   SQL Editor에서 `supabase/migrations/202611070001_user_planning_data.sql`을 한 번 실행합니다(테이블·RLS).
 2. Project URL과 **Publishable key**를 확인합니다. 기존 프로젝트의 anon key도 지원합니다.
 3. Authentication → URL Configuration → Redirect URLs에 다음 **정확한** URI를 등록합니다.
 

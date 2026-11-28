@@ -22,6 +22,11 @@ import '../auth/auth_store.dart';
 import 'ledger_screen.dart';
 import '../stores/ledger_store.dart';
 import '../repositories/ledger_repository.dart';
+import '../auth/auth_backend.dart';
+import '../sync/app_collections.dart';
+import '../sync/cloud_sync.dart';
+import '../sync/supabase_remote.dart';
+import '../sync/sync_state_database.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key, this.store});
@@ -38,6 +43,8 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   final LedgerStore _ledgerStore = LedgerStore(LedgerDatabase());
   String? _shownError;
   StreamSubscription<Uri>? _links;
+  final ValueNotifier<String?> _userId = ValueNotifier(null);
+  CloudSync? _cloud;
   static const _importPromptKey = 'calendar_import_prompted';
 
   @override
@@ -48,8 +55,37 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
     _autoSyncWidgets();
     _attachNativeTabs();
     _listenForWidgetLinks();
+    _startCloudSync();
     WidgetsBinding.instance.addPostFrameCallback((_) => _maybeOfferImport());
   }
+
+  /// Keeps this device's data in step with the signed-in account.
+  void _startCloudSync() {
+    final auth = AuthStore.instance;
+    final backend = auth.backend;
+    if (backend is! SupabaseAuthBackend) return;
+    final cloud = CloudSync(
+      engine: CloudSyncEngine(
+        remote: SupabaseCloudRemote(backend.client),
+        state: SyncStateDatabase(),
+        collections: [
+          ScheduleCollection(_scheduleStore),
+          LedgerCollection(_ledgerStore),
+          PreferencesCollection(),
+        ],
+      ),
+      userId: _userId,
+      describeError: SupabaseCloudRemote.describe,
+    );
+    _cloud = CloudSync.current = cloud;
+    auth
+      ..beforeSignOut = cloud.flush
+      ..afterAccountDeleted = cloud.forgetAccount
+      ..addListener(_authChanged);
+    _authChanged();
+  }
+
+  void _authChanged() => _userId.value = AuthStore.instance.account?.id;
 
   void _showSaveError() {
     final error = _scheduleStore.persistenceError;
@@ -92,6 +128,14 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
   void dispose() {
     NativeGlassTabs.detach();
     _links?.cancel();
+    if (_cloud != null) {
+      AuthStore.instance
+        ..removeListener(_authChanged)
+        ..beforeSignOut = null
+        ..afterAccountDeleted = null;
+      _cloud!.dispose();
+    }
+    _userId.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _scheduleStore.removeListener(_showSaveError);
     if (widget.store == null) _scheduleStore.dispose();
@@ -101,7 +145,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) AuthStore.instance.verify();
+    if (state == AppLifecycleState.resumed) {
+      AuthStore.instance.verify();
+      _cloud?.syncNow();
+    }
     if (state == AppLifecycleState.paused) _autoSyncWidgets();
   }
 

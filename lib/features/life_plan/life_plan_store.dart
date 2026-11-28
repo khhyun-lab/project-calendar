@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../sync/cloud_sync.dart';
 import 'life_plan.dart';
 
 class LifePlanStore extends ChangeNotifier {
@@ -29,5 +30,6 @@ class LifePlanStore extends ChangeNotifier {
     if (!ok) throw StateError('설정을 저장하지 못했어요.');
     settings = value;
     notifyListeners();
+    LocalChanges.instance.bump();
   }
 }

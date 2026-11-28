@@ -42,8 +42,25 @@ class _ShiftScreenState extends State<ShiftScreen> {
   @override
   void initState() {
     super.initState();
-    _shiftTypes = List.from((widget.types ?? ShiftTypeStore.instance).types);
+    _shiftTypes = List.from(_typeStore.types);
     widget.store.addListener(_refresh);
+    _typeStore.addListener(_typesChanged);
+  }
+
+  ShiftTypeStore get _typeStore => widget.types ?? ShiftTypeStore.instance;
+
+  /// Presets can change underneath us when another device syncs.
+  void _typesChanged() {
+    if (!mounted) return;
+    setState(() {
+      _shiftTypes = List.from(_typeStore.types);
+      final stamp = _selectedStampType;
+      if (stamp != null) {
+        _selectedStampType = _shiftTypes
+            .where((t) => t.id == stamp.id)
+            .firstOrNull;
+      }
+    });
   }
 
   void _refresh() {
@@ -53,6 +70,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
   @override
   void dispose() {
     widget.store.removeListener(_refresh);
+    _typeStore.removeListener(_typesChanged);
     super.dispose();
   }
 

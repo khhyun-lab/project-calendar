@@ -1,11 +1,13 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/shift_type.dart';
+import '../sync/cloud_sync.dart';
 
 /// Cached editing presets; actual dated shifts remain in ScheduleRepository.
-class ShiftTypeStore {
+class ShiftTypeStore extends ChangeNotifier {
   ShiftTypeStore({this.key = 'aios.shift_types.v1'});
   static final instance = ShiftTypeStore();
   final String key;
@@ -27,5 +29,7 @@ class ShiftTypeStore {
     );
     if (!ok) throw StateError('근무 설정을 저장하지 못했어요.');
     types = snapshot;
+    notifyListeners();
+    LocalChanges.instance.bump();
   }
 }

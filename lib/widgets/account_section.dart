@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_config.dart';
 import '../auth/auth_store.dart';
+import '../sync/cloud_sync.dart';
 
 class AccountSection extends StatelessWidget {
-  const AccountSection({super.key, required this.auth});
+  const AccountSection({super.key, required this.auth, this.cloud});
   final AuthStore auth;
+  final CloudSync? cloud;
 
   Future<void> _delete(BuildContext context) async {
     final confirm = await showDialog<bool>(
@@ -14,7 +16,7 @@ class AccountSection extends StatelessWidget {
       builder: (ctx) => AlertDialog(
         title: const Text('AIOS 계정을 삭제할까요?'),
         content: const Text(
-          '로그인 계정과 서버의 계정 정보가 삭제돼요. Google·Apple·카카오 계정 자체는 삭제되지 않아요.\n\n현재 기기에 별도로 저장된 일정·가계부는 유지돼요.',
+          '계정과 서버에 백업된 일정·가계부·설정이 모두 삭제돼요. Google·Apple·카카오 계정 자체는 삭제되지 않아요.\n\n이 기기에 있는 데이터는 남아 있어요.',
         ),
         actions: [
           TextButton(
@@ -36,7 +38,7 @@ class AccountSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: auth,
+    animation: Listenable.merge([auth, ?_cloud]),
     builder: (context, _) => Padding(
       padding: const EdgeInsets.all(18),
       child: Column(
@@ -161,18 +163,23 @@ class AccountSection extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 12),
-          const Text(
-            '일정·가계부는 이 기기에 저장돼요. 로그인만으로 다른 기기와 동기화되지는 않아요.',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: Color(0xFF737780),
+          if (auth.account != null && _cloud != null)
+            _SyncStatus(cloud: _cloud!)
+          else
+            const Text(
+              '로그인하면 일정·가계부·설정이 계정에 백업되고, 같은 계정으로 로그인한 기기끼리 맞춰져요. 로그인하지 않아도 이 기기에서는 그대로 쓸 수 있어요.',
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.5,
+                color: Color(0xFF737780),
+              ),
             ),
-          ),
         ],
       ),
     ),
   );
+
+  CloudSync? get _cloud => cloud ?? CloudSync.current;
 
   Widget _providerButton(SocialProvider provider) {
     final (background, foreground) = switch (provider) {
@@ -241,6 +248,62 @@ class AccountSection extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SyncStatus extends StatelessWidget {
+  const _SyncStatus({required this.cloud});
+  final CloudSync cloud;
+
+  static String _time(DateTime t) {
+    final now = DateTime.now();
+    final hm =
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (DateUtils.isSameDay(t, now)) {
+      return now.difference(t).inMinutes < 1 ? '방금' : '오늘 $hm';
+    }
+    return '${t.month}/${t.day} $hm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const grey = Color(0xFF737780);
+    final (icon, color, text) = switch (cloud.status) {
+      SyncStatus.syncing => (null, grey, '동기화 중…'),
+      SyncStatus.failed => (
+        CupertinoIcons.exclamationmark_circle,
+        const Color(0xFFBF343A),
+        cloud.error ?? '동기화하지 못했어요.',
+      ),
+      _ when cloud.lastSynced != null => (
+        CupertinoIcons.checkmark_circle,
+        grey,
+        '백업됨 · ${_time(cloud.lastSynced!)}',
+      ),
+      _ => (CupertinoIcons.cloud, grey, '곧 백업해요.'),
+    };
+    return Row(
+      key: const ValueKey('cloud-sync-status'),
+      children: [
+        SizedBox(
+          width: 18,
+          child: icon == null
+              ? const CupertinoActivityIndicator(radius: 7)
+              : Icon(icon, size: 16, color: color),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(text, style: TextStyle(fontSize: 13, color: color)),
+        ),
+        if (cloud.status == SyncStatus.failed)
+          CupertinoButton(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            minimumSize: const Size(0, 28),
+            onPressed: cloud.syncNow,
+            child: const Text('다시 시도', style: TextStyle(fontSize: 13)),
+          ),
+      ],
     );
   }
 }

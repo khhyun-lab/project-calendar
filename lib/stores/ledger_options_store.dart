@@ -1,6 +1,7 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/ledger_entry.dart';
+import '../sync/cloud_sync.dart';
 
 class LedgerOptionsStore {
   LedgerOptionsStore({this.key = 'aios.ledger_options.v1'});
@@ -13,6 +14,39 @@ class LedgerOptionsStore {
     _expense = prefs.getStringList('$key.expense') ?? [];
     _income = prefs.getStringList('$key.income') ?? [];
     _payments = prefs.getStringList('$key.payments') ?? [];
+  }
+
+  /// User-added options only; built-in ones are not stored.
+  Map<String, List<String>> toJson() => {
+    'expense': List.of(_expense),
+    'income': List.of(_income),
+    'payments': List.of(_payments),
+  };
+
+  static Map<String, List<String>> normalize(Map json) {
+    List<String> list(String key) => [
+      for (final v in (json[key] as List?) ?? const [])
+        if (v is String && v.trim().isNotEmpty && v.trim().length <= 40)
+          v.trim(),
+    ];
+    return {
+      'expense': list('expense'),
+      'income': list('income'),
+      'payments': list('payments'),
+    };
+  }
+
+  Future<void> replace(Map json) async {
+    final values = normalize(json);
+    final prefs = await SharedPreferences.getInstance();
+    for (final e in values.entries) {
+      if (!await prefs.setStringList('$key.${e.key}', e.value)) {
+        throw StateError('항목을 저장하지 못했어요.');
+      }
+    }
+    _expense = values['expense']!;
+    _income = values['income']!;
+    _payments = values['payments']!;
   }
 
   List<String> categories(LedgerKind kind) => {
@@ -48,6 +82,7 @@ class LedgerOptionsStore {
     } else {
       _income = updated;
     }
+    LocalChanges.instance.bump();
     return value;
   }
 }

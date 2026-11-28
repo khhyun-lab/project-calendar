@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/schedule.dart';
 import '../services/widget_service.dart';
 import '../repositories/schedule_repository.dart';
+import '../sync/cloud_sync.dart';
 
 class ScheduleStore extends ChangeNotifier {
   final List<Schedule> _schedules = [];
@@ -32,7 +33,8 @@ class ScheduleStore extends ChangeNotifier {
 
   Future<void> get saved => _pendingSave;
 
-  void _saveAndSync() {
+  void _saveAndSync({bool fromCloud = false}) {
+    if (!fromCloud) LocalChanges.instance.bump();
     final snapshot = schedules;
     _pendingSave = _pendingSave.then((_) async {
       try {
@@ -50,6 +52,36 @@ class ScheduleStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     super.dispose();
+  }
+
+  /// Server changes (null deletes). [stillExpected] skips records the user
+  /// edited while the sync was running.
+  void applyRemote(
+    Map<String, Schedule?> changes,
+    bool Function(String id, Schedule? current) stillExpected,
+  ) {
+    final index = {
+      for (var i = 0; i < _schedules.length; i++) _schedules[i].id: i,
+    };
+    final removed = <String>{};
+    var changed = false;
+    for (final MapEntry(:key, :value) in changes.entries) {
+      final i = index[key];
+      if (!stillExpected(key, i == null ? null : _schedules[i])) continue;
+      if (value == null) {
+        if (i != null) removed.add(key);
+      } else if (i == null) {
+        index[key] = _schedules.length;
+        _schedules.add(value.normalized);
+      } else {
+        _schedules[i] = value.normalized;
+      }
+      changed = true;
+    }
+    if (!changed) return;
+    _schedules.removeWhere((s) => removed.contains(s.id));
+    if (!_disposed) notifyListeners();
+    _saveAndSync(fromCloud: true);
   }
 
   List<Schedule> getSchedulesForDay(DateTime day) {

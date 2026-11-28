@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../models/ledger_entry.dart';
 import '../models/payment_notification.dart';
 import '../repositories/ledger_repository.dart';
+import '../sync/cloud_sync.dart';
 
 class LedgerStore extends ChangeNotifier {
   LedgerStore(this.repository);
@@ -101,6 +102,7 @@ class LedgerStore extends ChangeNotifier {
     try {
       await action();
       error = null;
+      LocalChanges.instance.bump();
       return true;
     } catch (_) {
       error = '저장하지 못했어요. 입력한 내용을 확인하고 다시 시도해 주세요.';
@@ -109,6 +111,25 @@ class LedgerStore extends ChangeNotifier {
       saving = false;
       _changed();
     }
+  }
+
+  /// Server changes, written straight to the database.
+  Future<void> applyRemote({
+    List<LedgerEntry> save = const [],
+    List<String> delete = const [],
+  }) async {
+    if (save.isEmpty && delete.isEmpty) return;
+    if (_refreshing != null) await _refreshing;
+    for (final entry in save) {
+      await repository.save(entry);
+    }
+    for (final id in delete) {
+      await repository.delete(id);
+    }
+    final ids = {...delete, for (final e in save) e.id};
+    _entries = [..._entries.where((e) => !ids.contains(e.id)), ...save];
+    ++_revision;
+    _changed();
   }
 
   @override

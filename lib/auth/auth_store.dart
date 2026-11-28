@@ -19,6 +19,10 @@ class AuthStore extends ChangeNotifier {
   String? error;
   StreamSubscription<bool>? _subscription;
   Timer? _loginTimer;
+
+  /// Lets cloud sync upload pending edits before the session ends.
+  Future<void> Function()? beforeSignOut;
+  Future<void> Function()? afterAccountDeleted;
   bool _disposed = false;
   int _revision = 0;
   bool get available => config.configured && backend != null;
@@ -172,6 +176,9 @@ class AuthStore extends ChangeNotifier {
     _endLogin();
     _changed();
     try {
+      try {
+        await beforeSignOut?.call();
+      } catch (_) {}
       await backend!.signOut();
       account = null;
       error = null;
@@ -200,6 +207,9 @@ class AuthStore extends ChangeNotifier {
       await backend!.deleteAccount();
       account = null;
       error = null;
+      try {
+        await afterAccountDeleted?.call();
+      } catch (_) {}
       return true;
     } catch (_) {
       error = '계정을 삭제하지 못했어요. Apple로 가입했다면 Apple로 다시 로그인한 뒤 시도해 주세요.';
