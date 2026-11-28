@@ -129,6 +129,7 @@ class TodayScheduleApp extends StatelessWidget {
       themeMode: mode,
       builder: (context, child) => AppTheme(
         mode: mode,
+        onDarkChanged: NativeGlassTabs.setDark,
         child: AppBackdrop(child: GlassAccessibilityScope(child: child!)),
       ),
       home: MainScreen(store: scheduleStore),

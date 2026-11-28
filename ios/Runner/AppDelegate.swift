@@ -93,6 +93,7 @@ private final class NativeGlassTabsPlugin: NSObject, FlutterPlugin {
   private let channel: FlutterMethodChannel
   private var host: UIViewController?
   private var selection: AnyObject?
+  private var darkStyle = false
 
   init(registrar: FlutterPluginRegistrar, channel: FlutterMethodChannel) {
     self.registrar = registrar
@@ -125,7 +126,9 @@ private final class NativeGlassTabsPlugin: NSObject, FlutterPlugin {
         }
         self.selection = selection
         let controller = UIHostingController(rootView: NativeGlassTabBar(selection: selection))
-        controller.overrideUserInterfaceStyle = .light
+        // Follows the app's light/dark choice (sent from Flutter), not only
+        // the system setting, so the bar never sits light-on-dark.
+        controller.overrideUserInterfaceStyle = darkStyle ? .dark : .light
         controller.view.backgroundColor = .clear
         controller.view.isOpaque = false
         controller.view.translatesAutoresizingMaskIntoConstraints = false
@@ -141,6 +144,10 @@ private final class NativeGlassTabsPlugin: NSObject, FlutterPlugin {
         host = controller
       }
       let arguments = call.arguments as? [String: Any]
+      if let dark = arguments?["dark"] as? Bool {
+        darkStyle = dark
+        host?.overrideUserInterfaceStyle = dark ? .dark : .light
+      }
       host?.view.isHidden = !(arguments?["visible"] as? Bool ?? true)
       result(true)
     #if DEBUG
@@ -194,6 +201,10 @@ private final class NativeGlassTabsPlugin: NSObject, FlutterPlugin {
          let index = call.arguments as? Int, (0..<4).contains(index) {
         tabs.index = index
       }
+      result(nil)
+    case "setDark":
+      darkStyle = call.arguments as? Bool ?? false
+      host?.overrideUserInterfaceStyle = darkStyle ? .dark : .light
       result(nil)
     case "setVisible":
       host?.view.isHidden = !(call.arguments as? Bool ?? false)

@@ -50,8 +50,13 @@ class AppTheme extends StatefulWidget {
     super.key,
     required this.child,
     this.mode = ThemeMode.system,
+    this.onDarkChanged,
   });
   final Widget child;
+
+  /// Told the effective mode on first build and whenever it changes, for
+  /// native UI that Flutter does not draw.
+  final ValueChanged<bool>? onDarkChanged;
 
   /// Must match the MaterialApp's themeMode.
   final ThemeMode mode;
@@ -153,6 +158,7 @@ class _AppThemeState extends State<AppTheme> {
         WidgetsBinding.instance.rootElement?.visitChildren(mark);
       });
     }
+    if (_dark != dark) widget.onDarkChanged?.call(dark);
     _dark = dark;
     AppColors.isDark = dark;
     return widget.child;

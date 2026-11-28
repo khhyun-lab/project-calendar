@@ -8,6 +8,20 @@ class NativeGlassTabs {
   static const channel = MethodChannel('today_schedule/native_glass_tabs');
   static bool _available = false;
   static bool _routeVisible = true;
+  static bool _dark = false;
+
+  /// The bar is native, so it must be told when the app switches between
+  /// light and dark.
+  static Future<void> setDark(bool dark) async {
+    if (_dark == dark) return;
+    _dark = dark;
+    if (!_available) return;
+    try {
+      await channel.invokeMethod<void>('setDark', dark);
+    } on PlatformException {
+      // Older builds without the method keep their style.
+    }
+  }
 
   static Future<bool> attach(ValueChanged<int> onSelected) async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return false;
@@ -22,6 +36,7 @@ class NativeGlassTabs {
       });
       return await channel.invokeMethod<bool>('show', {
             'visible': _routeVisible,
+            'dark': _dark,
           }) ??
           false;
     } on PlatformException {
