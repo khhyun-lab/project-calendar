@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import '../theme/app_style.dart';
@@ -131,6 +132,21 @@ class _ShiftScreenState extends State<ShiftScreen> {
       if (s.isShift && DateUtils.isSameDay(s.startTime, day)) return s;
     }
     return null;
+  }
+
+  /// Whether the current drag adds dates (true) or clears them (false).
+  bool? _dragAdding;
+
+  void _dragTo(DateTime day) {
+    final adding = _dragAdding;
+    if (adding == null || _selectedDays.contains(day) == adding) return;
+    setState(() {
+      if (adding) {
+        _selectedDays.add(day);
+      } else {
+        _selectedDays.remove(day);
+      }
+    });
   }
 
   void _onDayTapped(DateTime day) {
@@ -756,35 +772,77 @@ class _ShiftScreenState extends State<ShiftScreen> {
             child: Padding(
               key: const ValueKey('shift-month-grid'),
               padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
-              child: Column(
-                children: [
-                  for (var row = 0; row < rows; row++)
-                    Expanded(
-                      child: Row(
-                        children: [
-                          for (var col = 0; col < 7; col++)
-                            Expanded(
-                              child: Padding(
-                                padding: const EdgeInsets.all(2),
-                                child:
-                                    row * 7 + col - firstWeekday + 1 < 1 ||
-                                        row * 7 + col - firstWeekday + 1 >
-                                            _daysInMonth
-                                    ? const SizedBox.shrink()
-                                    : _dayCell(
-                                        DateTime(
-                                          _currentMonth.year,
-                                          _currentMonth.month,
-                                          row * 7 + col - firstWeekday + 1,
-                                        ),
-                                        col,
-                                      ),
-                              ),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  DateTime? at(Offset p) {
+                    if (p.dx < 0 || p.dy < 0) return null;
+                    if (p.dx >= box.maxWidth || p.dy >= box.maxHeight) {
+                      return null;
+                    }
+                    final row = p.dy * rows ~/ box.maxHeight;
+                    final col = p.dx * 7 ~/ box.maxWidth;
+                    final day = row * 7 + col - firstWeekday + 1;
+                    if (day < 1 || day > _daysInMonth) return null;
+                    return DateTime(
+                      _currentMonth.year,
+                      _currentMonth.month,
+                      day,
+                    );
+                  }
+
+                  return GestureDetector(
+                    dragStartBehavior: DragStartBehavior.down,
+                    // Dragging across dates shades every date passed over;
+                    // starting on a shaded date clears instead.
+                    onPanStart: (d) {
+                      final day = at(d.localPosition);
+                      if (day == null) return;
+                      _clearNotice();
+                      _dragAdding = !_selectedDays.contains(day);
+                      _dragTo(day);
+                    },
+                    onPanUpdate: (d) {
+                      final day = at(d.localPosition);
+                      if (day != null) _dragTo(day);
+                    },
+                    onPanEnd: (_) => _dragAdding = null,
+                    onPanCancel: () => _dragAdding = null,
+                    child: Column(
+                      children: [
+                        for (var row = 0; row < rows; row++)
+                          Expanded(
+                            child: Row(
+                              children: [
+                                for (var col = 0; col < 7; col++)
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(2),
+                                      child:
+                                          row * 7 + col - firstWeekday + 1 <
+                                                  1 ||
+                                              row * 7 + col - firstWeekday + 1 >
+                                                  _daysInMonth
+                                          ? const SizedBox.shrink()
+                                          : _dayCell(
+                                              DateTime(
+                                                _currentMonth.year,
+                                                _currentMonth.month,
+                                                row * 7 +
+                                                    col -
+                                                    firstWeekday +
+                                                    1,
+                                              ),
+                                              col,
+                                            ),
+                                    ),
+                                  ),
+                              ],
                             ),
-                        ],
-                      ),
+                          ),
+                      ],
                     ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -935,7 +993,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
     VoidCallback onTap, {
     bool destructive = false,
   }) {
-    final color = destructive ? AppColors.destructive : AppColors.accent;
+    final color = destructive ? AppColors.destructive : AppColors.label;
     return Expanded(
       child: InkWell(
         key: key,

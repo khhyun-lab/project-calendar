@@ -169,6 +169,32 @@ void main() {
     );
     expect(store.schedules, contains(untouched));
 
+    // Dragging across dates shades them all; dragging from a shaded date
+    // clears what it passes over.
+    Offset c(int d) => tester.getCenter(find.byKey(ValueKey('shift-day-$d')));
+    var drag = await tester.startGesture(c(8));
+    for (final d in [9, 10, 11]) {
+      await drag.moveTo(c(d));
+      await tester.pump();
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.text('4일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    drag = await tester.startGesture(c(10));
+    await drag.moveTo(c(11));
+    await tester.pump();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(find.text('2일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('shift-stamp-day')));
+    await tester.pumpAndSettle();
+    expect(
+      store.schedules
+          .where((s) => s.shiftTypeId == 'day' && s.startTime.day >= 8)
+          .map((s) => s.startTime.day),
+      unorderedEquals([8, 9]),
+    );
+
     // Moving to another month drops the selection.
     await tester.tap(find.byKey(const ValueKey('shift-day-5')));
     await tester.tap(find.byTooltip('근무표 다음 달'));
