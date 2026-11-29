@@ -193,6 +193,14 @@ void main() {
       unorderedEquals([8, 9]),
     );
 
+    // 지우기 with no date picked offers to clear the month.
+    await tester.tap(find.byKey(const ValueKey('shift-erase')));
+    await tester.pumpAndSettle();
+    expect(find.text('이번 달 근무 삭제'), findsOneWidget);
+    await tester.tap(find.text('취소'));
+    await tester.pumpAndSettle();
+    expect(store.schedules, contains(untouched));
+
     // Moving to another month drops the selection.
     await tester.tap(find.byKey(const ValueKey('shift-day-5')));
     await tester.tap(find.byTooltip('근무표 다음 달'));

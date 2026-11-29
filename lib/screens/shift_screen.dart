@@ -163,7 +163,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
 
   /// Removes the shifts on every selected day.
   void _eraseSelected() {
-    if (_selectedDays.isEmpty) return _remindToPick();
+    if (_selectedDays.isEmpty) return _clearMonth();
     final days = _sortedSelection;
     _changeShifts(days, '${_daysLabel(days)} 근무를 지웠어요', () {
       for (final day in days) {
@@ -417,25 +417,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
     }
   }
 
-  PopupMenuItem<String> _menuItem(
-    String value,
-    IconData icon,
-    String label, {
-    bool destructive = false,
-  }) {
-    final color = destructive ? AppColors.destructive : AppColors.label;
-    return PopupMenuItem(
-      value: value,
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(width: 12),
-          Text(label, style: TextStyle(color: color)),
-        ],
-      ),
-    );
-  }
-
   Future<void> _openWork(WorkTab tab) => Navigator.push(
     context,
     MaterialPageRoute(
@@ -649,31 +630,11 @@ class _ShiftScreenState extends State<ShiftScreen> {
               widget.store.schedules,
             ),
           ),
-          PopupMenuButton<String>(
-            key: const ValueKey('shift-more'),
-            tooltip: '더보기',
-            icon: const Icon(CupertinoIcons.ellipsis_circle, size: 22),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.card),
-            ),
-            onSelected: (value) => switch (value) {
-              'types' => _showShiftTypeManageSheet(),
-              _ => _clearMonth(),
-            },
-            itemBuilder: (_) => [
-              _menuItem(
-                'types',
-                CupertinoIcons.slider_horizontal_3,
-                '근무 종류 관리',
-              ),
-              const PopupMenuDivider(),
-              _menuItem(
-                'clear',
-                CupertinoIcons.trash,
-                '이번 달 근무 삭제',
-                destructive: true,
-              ),
-            ],
+          IconButton(
+            key: const ValueKey('shift-types'),
+            tooltip: '근무 종류 관리',
+            icon: const Icon(CupertinoIcons.slider_horizontal_3, size: 21),
+            onPressed: _showShiftTypeManageSheet,
           ),
         ],
       ),
@@ -838,83 +799,75 @@ class _ShiftScreenState extends State<ShiftScreen> {
             minimum: const EdgeInsets.only(bottom: 8),
             child: AppGlass(
               radius: AppRadius.sheet,
-              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              // Up to two lines of shift chips; more scroll inside.
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 84),
-                child: SingleChildScrollView(
-                  key: const ValueKey('shift-chips'),
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 4,
-                    children: [
-                      if (_undo case final undo?)
-                        ActionChip(
-                          key: const ValueKey('shift-undo'),
-                          visualDensity: VisualDensity.compact,
-                          avatar: Icon(
-                            CupertinoIcons.arrow_uturn_left,
-                            size: 15,
-                            color: AppColors.label,
-                          ),
-                          label: Text(
-                            '되돌리기',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.label,
-                            ),
-                          ),
-                          onPressed: undo,
+              padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
+              // Equal-width shift buttons in rows that fill the bar edge to
+              // edge; two rows show, more scroll inside.
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  const gap = 6.0, height = 38.0;
+                  final columns = (box.maxWidth / 86).floor().clamp(3, 6);
+                  final width = (box.maxWidth - gap * (columns - 1)) / columns;
+                  final buttons = [
+                    if (_undo case final undo?)
+                      _shiftButton(
+                        key: const ValueKey('shift-undo'),
+                        label: '되돌리기',
+                        leading: Icon(
+                          CupertinoIcons.arrow_uturn_left,
+                          size: 14,
+                          color: AppColors.label,
                         ),
-                      for (final type in _shiftTypes)
-                        AnimatedOpacity(
-                          duration: const Duration(milliseconds: 150),
-                          // Dimmed until a date is picked.
-                          opacity: _selectedDays.isEmpty ? 0.55 : 1,
-                          child: GestureDetector(
-                            onLongPress: () => _editShiftTypeDialog(type: type),
-                            child: ActionChip(
-                              key: ValueKey('shift-stamp-${type.id}'),
-                              visualDensity: VisualDensity.compact,
-                              backgroundColor: type.color.withValues(
-                                alpha: 0.14,
-                              ),
-                              side: BorderSide(
-                                color: type.color.withValues(alpha: 0.5),
-                              ),
-                              avatar: CircleAvatar(
-                                radius: 5,
-                                backgroundColor: type.color,
-                              ),
-                              label: Text(
-                                type.name,
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.label,
-                                ),
-                              ),
-                              onPressed: () => _applyType(type),
-                            ),
-                          ),
-                        ),
-                      ActionChip(
-                        visualDensity: VisualDensity.compact,
-                        avatar: const Icon(CupertinoIcons.add, size: 15),
-                        label: Text(
-                          '추가',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: AppColors.label,
-                          ),
-                        ),
-                        onPressed: () => _editShiftTypeDialog(),
+                        onTap: undo,
                       ),
-                    ],
-                  ),
-                ),
+                    for (final type in _shiftTypes)
+                      AnimatedOpacity(
+                        duration: const Duration(milliseconds: 150),
+                        // Dimmed until a date is picked.
+                        opacity: _selectedDays.isEmpty ? 0.55 : 1,
+                        child: _shiftButton(
+                          key: ValueKey('shift-stamp-${type.id}'),
+                          label: type.name,
+                          color: type.color,
+                          leading: Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(
+                              color: type.color,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          onTap: () => _applyType(type),
+                          onLongPress: () => _editShiftTypeDialog(type: type),
+                        ),
+                      ),
+                    _shiftButton(
+                      key: const ValueKey('shift-type-add'),
+                      label: '추가',
+                      leading: Icon(
+                        CupertinoIcons.add,
+                        size: 14,
+                        color: AppColors.label,
+                      ),
+                      onTap: () => _editShiftTypeDialog(),
+                    ),
+                  ];
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxHeight: height * 2 + gap,
+                    ),
+                    child: SingleChildScrollView(
+                      key: const ValueKey('shift-chips'),
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final b in buttons)
+                            SizedBox(width: width, height: height, child: b),
+                        ],
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -922,6 +875,51 @@ class _ShiftScreenState extends State<ShiftScreen> {
       ),
     );
   }
+
+  Widget _shiftButton({
+    required Key key,
+    required String label,
+    required Widget leading,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+    Color? color,
+  }) => Material(
+    color: color?.withValues(alpha: 0.14) ?? AppColors.fill,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.small),
+      side: BorderSide(
+        color: color?.withValues(alpha: 0.5) ?? AppColors.separator,
+      ),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      key: key,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            leading,
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.label,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _tool(
     Key key,

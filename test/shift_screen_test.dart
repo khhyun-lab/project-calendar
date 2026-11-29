@@ -112,9 +112,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('shift-more')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('근무 종류 관리'));
+      await tester.tap(find.byKey(const ValueKey('shift-types')));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('수정').first);
       await tester.pumpAndSettle();
