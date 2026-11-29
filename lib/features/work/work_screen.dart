@@ -250,7 +250,7 @@ class _WorkScreenState extends State<WorkScreen> {
             child: Column(
               children: [
                 Text(
-                  '시급이나 기본급을 입력하면\n이 달 근무로 예상 급여를 계산해요.',
+                  '시급, 월급이나 연봉을 입력하면\n이 달 근무로 예상 급여를 계산해요.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 15,
@@ -294,16 +294,23 @@ class _WorkScreenState extends State<WorkScreen> {
         ),
         _label('내역'),
         _group([
-          if (p.basePay > 0) _row('기본급', _money(e.base)),
-          if (p.hourlyWage > 0)
+          if (p.basis == PayBasis.monthly) _row('월급', _money(e.base)),
+          if (p.basis == PayBasis.annual) _row('연봉 ÷ 12', _money(e.base)),
+          if (p.basis == PayBasis.hourly && p.amount > 0)
             _row(
-              '근무 ${_hours(e.workedMinutes)} × ${_won.format(p.hourlyWage)}',
+              '근무 ${_hours(e.workedMinutes)} × ${_won.format(p.amount)}',
               _money(e.hourly),
             ),
-          if (p.hourlyWage > 0 && p.nightPremium)
-            _row('야간 가산 ${_hours(e.nightMinutes)}', _money(e.night)),
-          if (p.hourlyWage > 0 && p.weekendPremium)
-            _row('주말 가산 ${_hours(e.weekendMinutes)}', _money(e.weekend)),
+          if (p.night.active)
+            _row(
+              _premiumLabel('야간', p.night, e.nightMinutes, e.nightShifts),
+              _money(e.night),
+            ),
+          if (p.weekend.active)
+            _row(
+              _premiumLabel('주말', p.weekend, e.weekendMinutes, e.weekendShifts),
+              _money(e.weekend),
+            ),
           if (p.allowances.isNotEmpty) _row('근무 수당', _money(e.allowances)),
         ]),
         if (widget.ledger != null) ...[
@@ -328,12 +335,26 @@ class _WorkScreenState extends State<WorkScreen> {
           _row('급여 설정', '', onTap: _editPay, key: const ValueKey('pay-edit')),
         ]),
         _note(
-          '야간은 22시–6시, 휴게시간은 ${p.breakMinutes == null ? '근무 4시간에 30분, 8시간에 1시간' : '${p.breakMinutes}분'}을 빼고 계산해요. '
+          '야간은 ${p.nightStart}시–${p.nightEnd}시, 휴게시간은 ${p.breakMinutes == null ? '근무 4시간에 30분, 8시간에 1시간' : '근무마다 ${p.breakMinutes}분'}을 빼고 계산해요. '
+          '${p.basis == PayBasis.hourly ? '' : '가산 기준 시급은 ${_won.format(p.hourlyRate.round())}원이에요. '}'
           '연장·주휴·공휴일 수당과 세금은 넣지 않아서 실제 급여명세서와 다를 수 있어요.',
         ),
       ],
     ];
   }
+
+  static String _premiumLabel(
+    String name,
+    Premium premium,
+    int minutes,
+    int shifts,
+  ) => switch (premium.mode) {
+    PremiumMode.rate => '$name 가산 ${premium.value}% · ${_hours(minutes)}',
+    PremiumMode.perHour =>
+      '$name 수당 ${_hours(minutes)} × ${_won.format(premium.value)}',
+    PremiumMode.perShift => '$name 수당 $shifts번 × ${_won.format(premium.value)}',
+    PremiumMode.none => name,
+  };
 
   Future<void> _editPay() async {
     final updated = await Navigator.of(context).push<PaySettings>(
@@ -676,10 +697,28 @@ class PaySettingsScreen extends StatefulWidget {
 }
 
 class _PaySettingsScreenState extends State<PaySettingsScreen> {
-  late final _wage = TextEditingController(
-    text: _fmt(widget.initial.hourlyWage),
+  late PayBasis _basis = widget.initial.basis;
+  late final _amount = TextEditingController(text: _fmt(widget.initial.amount));
+  late final _hours = TextEditingController(
+    text: '${widget.initial.monthlyHours}',
   );
-  late final _base = TextEditingController(text: _fmt(widget.initial.basePay));
+  late final _ordinary = TextEditingController(
+    text: _fmt(widget.initial.ordinaryHourly ?? 0),
+  );
+  late PremiumMode _nightMode = widget.initial.night.mode;
+  late final _nightValue = TextEditingController(
+    text: _fmt(widget.initial.night.value),
+  );
+  late int _nightStart = widget.initial.nightStart;
+  late int _nightEnd = widget.initial.nightEnd;
+  late PremiumMode _weekendMode = widget.initial.weekend.mode;
+  late final _weekendValue = TextEditingController(
+    text: _fmt(widget.initial.weekend.value),
+  );
+  late bool _customBreak = widget.initial.breakMinutes != null;
+  late final _break = TextEditingController(
+    text: '${widget.initial.breakMinutes ?? 60}',
+  );
   late final _payday = TextEditingController(text: '${widget.initial.payday}');
   late final _allow = {
     for (final t in widget.types)
@@ -687,39 +726,49 @@ class _PaySettingsScreenState extends State<PaySettingsScreen> {
         text: _fmt(widget.initial.allowances[t.id] ?? 0),
       ),
   };
-  late bool _night = widget.initial.nightPremium;
-  late bool _weekend = widget.initial.weekendPremium;
-  late int? _break = widget.initial.breakMinutes;
   late bool _nextMonth = widget.initial.paidNextMonth;
 
   static String _fmt(int v) => v == 0 ? '' : _won.format(v);
 
   @override
   void dispose() {
-    for (final c in [_wage, _base, _payday, ..._allow.values]) {
+    for (final c in [
+      _amount,
+      _hours,
+      _ordinary,
+      _nightValue,
+      _weekendValue,
+      _break,
+      _payday,
+      ..._allow.values,
+    ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _save() {
-    Navigator.pop(
-      context,
-      PaySettings(
-        hourlyWage: _parse(_wage.text),
-        basePay: _parse(_base.text),
-        nightPremium: _night,
-        weekendPremium: _weekend,
-        breakMinutes: _break,
-        allowances: {
-          for (final e in _allow.entries)
-            if (_parse(e.value.text) > 0) e.key: _parse(e.value.text),
-        },
-        payday: _parse(_payday.text).clamp(1, 31),
-        paidNextMonth: _nextMonth,
-      ),
+  PaySettings get _value {
+    final ordinary = _parse(_ordinary.text);
+    return PaySettings(
+      basis: _basis,
+      amount: _parse(_amount.text),
+      ordinaryHourly: ordinary > 0 ? ordinary : null,
+      monthlyHours: _parse(_hours.text).clamp(1, 744),
+      night: Premium(_nightMode, _parse(_nightValue.text)),
+      nightStart: _nightStart,
+      nightEnd: _nightEnd,
+      weekend: Premium(_weekendMode, _parse(_weekendValue.text)),
+      breakMinutes: _customBreak ? _parse(_break.text).clamp(0, 720) : null,
+      allowances: {
+        for (final e in _allow.entries)
+          if (_parse(e.value.text) > 0) e.key: _parse(e.value.text),
+      },
+      payday: _parse(_payday.text).clamp(1, 31),
+      paidNextMonth: _nextMonth,
     );
   }
+
+  void _save() => Navigator.pop(context, _value);
 
   Widget _group(List<Widget> rows) => Container(
     clipBehavior: Clip.antiAlias,
@@ -751,6 +800,7 @@ class _PaySettingsScreenState extends State<PaySettingsScreen> {
     TextEditingController c,
     Key key, {
     String unit = '원',
+    String? hint,
   }) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
     child: Row(
@@ -762,22 +812,55 @@ class _PaySettingsScreenState extends State<PaySettingsScreen> {
           ),
         ),
         SizedBox(
-          width: 140,
+          width: 150,
           child: TextField(
             key: key,
             controller: c,
             textAlign: TextAlign.right,
             keyboardType: TextInputType.number,
             inputFormatters: [_Digits()],
+            onChanged: (_) => setState(() {}),
             style: TextStyle(fontSize: 17, color: AppColors.label),
             decoration: InputDecoration(
-              hintText: '0',
+              hintText: hint ?? '0',
+              hintStyle: TextStyle(color: AppColors.tertiaryLabel),
               border: InputBorder.none,
               suffixText: unit,
             ),
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _segments<T extends Object>(
+    Key key,
+    Map<T, String> options,
+    T value,
+    ValueChanged<T> onChanged,
+  ) => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+    child: SizedBox(
+      width: double.infinity,
+      child: CupertinoSlidingSegmentedControl<T>(
+        key: key,
+        groupValue: value,
+        thumbColor: AppColors.isDark ? const Color(0xFF636366) : Colors.white,
+        backgroundColor: AppColors.fill,
+        children: {
+          for (final e in options.entries)
+            e.key: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                e.value,
+                style: TextStyle(fontSize: 14, color: AppColors.label),
+              ),
+            ),
+        },
+        onValueChanged: (v) {
+          if (v != null) setState(() => onChanged(v));
+        },
+      ),
     ),
   );
 
@@ -805,137 +888,261 @@ class _PaySettingsScreenState extends State<PaySettingsScreen> {
     ),
   );
 
-  Future<void> _pickBreak() async {
-    final picked = await showCupertinoModalPopup<(int?,)>(
-      context: context,
-      builder: (sheet) => CupertinoActionSheet(
-        title: const Text('휴게시간'),
-        actions: [
-          for (final m in PaySettings.breakChoices)
-            CupertinoActionSheetAction(
-              isDefaultAction: m == _break,
-              onPressed: () => Navigator.pop(sheet, (m,)),
-              child: Text(_breakLabel(m)),
-            ),
-        ],
-        cancelButton: CupertinoActionSheetAction(
-          onPressed: () => Navigator.pop(sheet),
-          child: const Text('취소'),
-        ),
+  Widget _note(String text) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+    child: Text(
+      text,
+      style: TextStyle(
+        fontSize: 13,
+        height: 1.4,
+        color: AppColors.secondaryLabel,
       ),
-    );
-    if (picked != null) setState(() => _break = picked.$1);
-  }
-
-  static String _breakLabel(int? m) => switch (m) {
-    null => '법정 최소 (4시간 30분, 8시간 1시간)',
-    0 => '없음',
-    final m => '근무마다 $m분',
-  };
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: AppColors.groupedBackground,
-    appBar: AppBar(
-      leading: CupertinoButton(
-        padding: EdgeInsets.zero,
-        onPressed: () => Navigator.pop(context),
-        child: const Text('취소'),
-      ),
-      leadingWidth: 72,
-      title: const Text(
-        '급여 설정',
-        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
-      ),
-      actions: [
-        CupertinoButton(
-          key: const ValueKey('pay-save'),
-          onPressed: _save,
-          child: const Text(
-            '저장',
-            style: TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
     ),
-    body: ListView(
-      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
-      children: [
-        _label('시급제'),
-        _group([
-          _money('시급', _wage, const ValueKey('pay-wage')),
-          _switch(
-            '야간 가산 50% (22–6시)',
-            _night,
-            (v) => setState(() => _night = v),
+  );
+
+  Widget _hourRow(String label, int hour, Key key, ValueChanged<int> set) =>
+      InkWell(
+        key: key,
+        onTap: () async {
+          final picked = await _pickHour(label, hour);
+          if (picked != null) setState(() => set(picked));
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 17, color: AppColors.label),
+                ),
+              ),
+              Text(
+                '${hour.toString().padLeft(2, '0')}:00',
+                style: TextStyle(fontSize: 17, color: AppColors.accent),
+              ),
+            ],
           ),
-          _switch(
-            '주말 근무 가산 50%',
-            _weekend,
-            (v) => setState(() => _weekend = v),
-          ),
-          InkWell(
-            onTap: _pickBreak,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 13, 12, 13),
-              child: Row(
+        ),
+      );
+
+  Future<int?> _pickHour(String title, int initial) {
+    var hour = initial;
+    return showCupertinoModalPopup<int>(
+      context: context,
+      builder: (sheet) => Container(
+        height: 300,
+        color: AppColors.surface,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Row(
                 children: [
-                  Text(
-                    '휴게시간',
-                    style: TextStyle(fontSize: 17, color: AppColors.label),
+                  CupertinoButton(
+                    onPressed: () => Navigator.pop(sheet),
+                    child: const Text('취소'),
                   ),
-                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      _breakLabel(_break),
-                      textAlign: TextAlign.right,
+                      title,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 15,
-                        color: AppColors.secondaryLabel,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.label,
+                        decoration: TextDecoration.none,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    CupertinoIcons.chevron_forward,
-                    size: 14,
-                    color: AppColors.tertiaryLabel,
+                  CupertinoButton(
+                    onPressed: () => Navigator.pop(sheet, hour),
+                    child: const Text('완료'),
                   ),
                 ],
               ),
-            ),
-          ),
-        ]),
-        _label('월급제'),
-        _group([
-          _money('기본급 (월)', _base, const ValueKey('pay-base')),
-          for (final t in widget.types)
-            _money(
-              '${t.name} 수당 (1회)',
-              _allow[t.id]!,
-              ValueKey('pay-allow-${t.id}'),
-            ),
-        ]),
-        _label('지급일'),
-        _group([
-          _money('매월', _payday, const ValueKey('pay-day'), unit: '일'),
-          _switch(
-            '다음 달에 받아요',
-            _nextMonth,
-            (v) => setState(() => _nextMonth = v),
-          ),
-        ]),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(
-            '시급제와 월급제는 함께 쓸 수 있어요. 쓰지 않는 칸은 비워 두세요.',
-            style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
+              Expanded(
+                child: CupertinoPicker(
+                  itemExtent: 36,
+                  scrollController: FixedExtentScrollController(
+                    initialItem: initial,
+                  ),
+                  onSelectedItemChanged: (i) => hour = i,
+                  children: [
+                    for (var h = 0; h < 24; h++)
+                      Center(
+                        child: Text(
+                          '${h.toString().padLeft(2, '0')}:00',
+                          style: TextStyle(color: AppColors.label),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  /// Rows for a night or weekend extra.
+  List<Widget> _premium(
+    String prefix,
+    PremiumMode mode,
+    TextEditingController value,
+    ValueChanged<PremiumMode> setMode,
+  ) => [
+    _segments<PremiumMode>(
+      ValueKey('pay-$prefix-mode'),
+      {for (final m in PremiumMode.values) m: m.label},
+      mode,
+      (m) {
+        if (m == mode) return;
+        setMode(m);
+        // A percentage and an amount in won don't carry over.
+        value.text = m == PremiumMode.rate ? '50' : '';
+      },
     ),
-  );
+    if (mode != PremiumMode.none)
+      _money(
+        switch (mode) {
+          PremiumMode.rate => '시급의',
+          PremiumMode.perHour => '1시간마다',
+          _ => '근무 1번마다',
+        },
+        value,
+        ValueKey('pay-$prefix-value'),
+        unit: mode == PremiumMode.rate ? '% 더' : '원',
+      ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _value;
+    final salaried = _basis != PayBasis.hourly;
+    return Scaffold(
+      backgroundColor: AppColors.groupedBackground,
+      appBar: AppBar(
+        leading: CupertinoButton(
+          padding: EdgeInsets.zero,
+          onPressed: () => Navigator.pop(context),
+          child: const Text('취소'),
+        ),
+        leadingWidth: 72,
+        title: const Text(
+          '급여 설정',
+          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+        ),
+        actions: [
+          CupertinoButton(
+            key: const ValueKey('pay-save'),
+            onPressed: _save,
+            child: const Text(
+              '저장',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+      body: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          _label('기본 급여 (세전)'),
+          _group([
+            _segments<PayBasis>(
+              const ValueKey('pay-basis'),
+              {for (final b in PayBasis.values) b: b.label},
+              _basis,
+              (b) => _basis = b,
+            ),
+            _money(_basis.label, _amount, const ValueKey('pay-wage')),
+            if (salaried) ...[
+              _money('월 근로시간', _hours, const ValueKey('pay-hours'), unit: '시간'),
+              _money(
+                '통상시급',
+                _ordinary,
+                const ValueKey('pay-ordinary'),
+                hint: '자동 ${_won.format(current.derivedHourly.round())}',
+              ),
+            ],
+          ]),
+          if (salaried)
+            _note(
+              '${_basis == PayBasis.annual ? '연봉은 12로 나눠 한 달 급여로 계산해요. ' : ''}'
+              '통상시급은 야간·주말 가산율에 쓰여요. 비워 두면 한 달 급여를 월 근로시간(보통 209시간)으로 나눠요.',
+            ),
+          _label('야간 근무'),
+          _group([
+            ..._premium(
+              'night',
+              _nightMode,
+              _nightValue,
+              (m) => _nightMode = m,
+            ),
+            if (_nightMode != PremiumMode.none) ...[
+              _hourRow(
+                '야간 시작',
+                _nightStart,
+                const ValueKey('pay-night-start'),
+                (h) => _nightStart = h,
+              ),
+              _hourRow(
+                '야간 끝',
+                _nightEnd,
+                const ValueKey('pay-night-end'),
+                (h) => _nightEnd = h,
+              ),
+            ],
+          ]),
+          _note('법정 기준은 22시–6시, 시급의 50%를 더 줘요.'),
+          _label('주말 근무 (토·일에 시작하는 근무)'),
+          _group(
+            _premium(
+              'weekend',
+              _weekendMode,
+              _weekendValue,
+              (m) => _weekendMode = m,
+            ),
+          ),
+          _label('휴게시간 (급여에서 빼는 시간)'),
+          _group([
+            _segments<bool>(
+              const ValueKey('pay-break-mode'),
+              const {false: '법정 기준', true: '직접 입력'},
+              _customBreak,
+              (v) => _customBreak = v,
+            ),
+            if (_customBreak)
+              _money(
+                '근무 1번마다',
+                _break,
+                const ValueKey('pay-break-minutes'),
+                unit: '분',
+              ),
+          ]),
+          if (!_customBreak) _note('4시간 이상 근무하면 30분, 8시간 이상이면 1시간을 빼요.'),
+          if (widget.types.isNotEmpty) ...[
+            _label('근무별 수당 (1번마다)'),
+            _group([
+              for (final t in widget.types)
+                _money(t.name, _allow[t.id]!, ValueKey('pay-allow-${t.id}')),
+            ]),
+          ],
+          _label('지급일'),
+          _group([
+            _money('매월', _payday, const ValueKey('pay-day'), unit: '일'),
+            _switch(
+              '다음 달에 받아요',
+              _nextMonth,
+              (v) => setState(() => _nextMonth = v),
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
 }
 
 class SwapEditorScreen extends StatefulWidget {

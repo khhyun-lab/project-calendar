@@ -67,82 +67,116 @@ void main() {
     expect(items.map((s) => s.shiftTypeId), ['day', 'night', 'day']);
     expect(items[1].startTime.day, 29);
   });
-  testWidgets(
-    'select dates across months, deselect, and apply atomically without changing other schedules',
-    (tester) async {
-      tester.view.physicalSize = const Size(375, 812);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final now = DateTime.now();
-      final month = DateTime(now.year, now.month);
-      final next = DateTime(now.year, now.month + 1);
-      final previous = Schedule(
-        id: 'previous-night',
-        title: '이전 야간',
-        isShift: true,
-        startTime: DateTime(now.year, now.month, 0, 18),
-        endTime: DateTime(now.year, now.month, 1, 9),
-      );
-      final ordinary = Schedule(
-        id: 'normal',
-        title: '일반 일정',
-        startTime: DateTime(now.year, now.month, 1, 12),
-        endTime: DateTime(now.year, now.month, 1, 13),
-      );
-      final untouched = ShiftType.initialTypes.first.scheduleOn(
-        DateTime(now.year, now.month, 2),
-      );
-      final store = ScheduleStore(
-        initialSchedules: [
-          previous,
-          ordinary,
-          untouched,
-          ShiftType.initialTypes.first.scheduleOn(month),
-        ],
-      );
-      addTearDown(store.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ShiftScreen(
-            store: store,
-            types: ShiftTypeStore(key: 'test-batch'),
-          ),
+  testWidgets('tap dates to shade them, then a shift fills them all at once', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(375, 812);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final now = DateTime.now();
+    final month = DateTime(now.year, now.month);
+    final next = DateTime(now.year, now.month + 1);
+    final previous = Schedule(
+      id: 'previous-night',
+      title: '이전 야간',
+      isShift: true,
+      startTime: DateTime(now.year, now.month, 0, 18),
+      endTime: DateTime(now.year, now.month, 1, 9),
+    );
+    final ordinary = Schedule(
+      id: 'normal',
+      title: '일반 일정',
+      startTime: DateTime(now.year, now.month, 1, 12),
+      endTime: DateTime(now.year, now.month, 1, 13),
+    );
+    final untouched = ShiftType.initialTypes.first.scheduleOn(
+      DateTime(now.year, now.month, 2),
+    );
+    final store = ScheduleStore(
+      initialSchedules: [
+        previous,
+        ordinary,
+        untouched,
+        ShiftType.initialTypes.first.scheduleOn(month),
+      ],
+    );
+    addTearDown(store.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ShiftScreen(
+          store: store,
+          types: ShiftTypeStore(key: 'test-batch'),
         ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('shift-multi-select')));
-      await tester.tap(find.byKey(const ValueKey('shift-day-1')));
-      await tester.tap(find.byKey(const ValueKey('shift-day-2')));
-      await tester.tap(find.byKey(const ValueKey('shift-day-2')));
-      await tester.tap(find.byTooltip('근무표 다음 달'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('shift-day-1')));
-      await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
-      await tester.pumpAndSettle();
-      expect(store.schedules, hasLength(4));
-      expect(find.text('2일 적용'), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('shift-apply-selected')));
-      await tester.pumpAndSettle();
-      expect(store.schedules, containsAll([previous, ordinary, untouched]));
-      expect(
-        store.schedules
-            .where((s) => s.shiftTypeId == 'night')
-            .map((s) => s.startTime),
-        containsAll([
-          DateTime(month.year, month.month, 1, 18),
-          DateTime(next.year, next.month, 1, 18),
-        ]),
-      );
-      final count = store.schedules.length;
-      await tester.tap(find.byKey(const ValueKey('shift-multi-select')));
-      await tester.tap(find.byKey(const ValueKey('shift-day-3')));
-      await tester.tap(find.byKey(const ValueKey('shift-multi-select')));
-      await tester.pumpAndSettle();
-      expect(store.schedules, hasLength(count));
-      expect(tester.takeException(), isNull);
-    },
-  );
+      ),
+    );
+    await tester.pumpAndSettle();
+    // A shift with nothing selected only asks for a date first.
+    await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
+    await tester.pump();
+    expect(find.text('먼저 달력에서 날짜를 눌러 주세요'), findsOneWidget);
+    expect(store.schedules, hasLength(4));
+
+    await tester.tap(find.byKey(const ValueKey('shift-day-1')));
+    await tester.tap(find.byKey(const ValueKey('shift-day-2')));
+    await tester.tap(find.byKey(const ValueKey('shift-day-2')));
+    await tester.tap(find.byKey(const ValueKey('shift-day-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('2일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    expect(store.schedules, hasLength(4));
+    await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
+    await tester.pumpAndSettle();
+    expect(store.schedules, containsAll([previous, ordinary, untouched]));
+    expect(
+      store.schedules
+          .where((s) => s.shiftTypeId == 'night')
+          .map((s) => s.startTime),
+      unorderedEquals([
+        DateTime(month.year, month.month, 1, 18),
+        DateTime(month.year, month.month, 3, 18),
+      ]),
+    );
+    expect(find.text('2일에 야간 입력'), findsOneWidget);
+
+    // Undo puts the month back, then filling again works.
+    await tester.tap(find.byKey(const ValueKey('shift-undo')));
+    await tester.pumpAndSettle();
+    expect(store.schedules.where((s) => s.shiftTypeId == 'night'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('shift-day-1')));
+    await tester.tap(find.byKey(const ValueKey('shift-day-3')));
+    await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.byKey(const ValueKey('shift-undo')), findsNothing);
+    expect(find.text('날짜를 누른 뒤 근무를 고르세요 · 여러 날도 돼요'), findsOneWidget);
+
+    // Clearing the selection changes nothing.
+    final count = store.schedules.length;
+    await tester.tap(find.byKey(const ValueKey('shift-day-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shift-clear-selection')));
+    await tester.pumpAndSettle();
+    expect(store.schedules, hasLength(count));
+
+    // Erase removes only the shifts on the selected days.
+    await tester.tap(find.byKey(const ValueKey('shift-day-3')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('shift-erase')));
+    await tester.tap(find.byKey(const ValueKey('shift-erase')));
+    await tester.pumpAndSettle();
+    expect(
+      store.schedules.where((s) => s.startTime.day == 3 && s.isShift),
+      isEmpty,
+    );
+    expect(store.schedules, contains(untouched));
+
+    // Moving to another month drops the selection.
+    await tester.tap(find.byKey(const ValueKey('shift-day-5')));
+    await tester.tap(find.byTooltip('근무표 다음 달'));
+    await tester.pumpAndSettle();
+    expect(find.text('날짜를 누른 뒤 근무를 고르세요 · 여러 날도 돼요'), findsOneWidget);
+    expect(next.month, isNot(month.month));
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'compact repeat sheet supports custom period and weekly interval with validation',
     (tester) async {
@@ -168,10 +202,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // 근무 반복 now lives in the 더보기 menu.
-      await tester.tap(find.byKey(const ValueKey('shift-more')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('근무 반복'));
+      // 근무 반복 is a button above the calendar.
+      await tester.tap(find.byKey(const ValueKey('shift-tool-repeat')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('repeat-duration')));
       await tester.pumpAndSettle();

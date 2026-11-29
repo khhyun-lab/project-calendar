@@ -145,9 +145,9 @@ void main() {
       expect(restored.types.first.color.toARGB32(), 0xFF247C83);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('shift-stamp-day')));
-      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('shift-day-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('shift-stamp-day')));
       await tester.pumpAndSettle();
       expect(
         store.schedules
@@ -159,7 +159,7 @@ void main() {
         store.schedules.singleWhere((s) => s.startTime.day == 2).displayText,
         '근무',
       );
-      // The undo bar goes away by itself.
+      // The undo button goes away by itself.
       expect(find.text('실행 취소'), findsOneWidget);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();

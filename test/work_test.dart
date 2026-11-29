@@ -75,8 +75,8 @@ void main() {
 
   test('hourly pay with night and weekend premiums, leave excluded', () {
     const p = PaySettings(
-      hourlyWage: 10000,
-      weekendPremium: true,
+      amount: 10000,
+      weekend: Premium.legal,
       allowances: {'night': 50000},
     );
     final e = estimatePay(month, sample(), types, p);
@@ -93,9 +93,86 @@ void main() {
       month,
       sample(),
       types,
-      const PaySettings(basePay: 3000000, nightPremium: false),
+      const PaySettings(
+        basis: PayBasis.monthly,
+        amount: 3000000,
+        night: Premium.off,
+      ),
     );
     expect(salaried.total, 3000000);
+  });
+
+  test('yearly salary, fixed extras, own night hours and breaks', () {
+    // 36,000,000 a year → 3,000,000 a month, 3,000,000 / 209 h for extras.
+    final yearly = estimatePay(
+      month,
+      sample(),
+      types,
+      const PaySettings(basis: PayBasis.annual, amount: 36000000),
+    );
+    expect(yearly.base, 3000000);
+    expect(yearly.hourly, 0);
+    expect(yearly.night, (8 * 3000000 / 209 * 0.5).round());
+    // A set ordinary wage replaces the worked-out one.
+    expect(
+      estimatePay(
+        month,
+        sample(),
+        types,
+        const PaySettings(
+          basis: PayBasis.monthly,
+          amount: 3000000,
+          ordinaryHourly: 15000,
+        ),
+      ).night,
+      60000,
+    );
+
+    final fixed = estimatePay(
+      month,
+      sample(),
+      types,
+      const PaySettings(
+        amount: 10000,
+        night: Premium(PremiumMode.perShift, 30000),
+        weekend: Premium(PremiumMode.perHour, 2000),
+      ),
+    );
+    expect(fixed.nightShifts, 1);
+    expect(fixed.night, 30000);
+    expect(fixed.weekendShifts, 1);
+    expect(fixed.weekend, 14 * 2000);
+
+    final shift = night.scheduleOn(DateTime(2030, 6, 1)); // 18:00 → 09:00
+    expect(nightMinutesOf(shift, start: 20, end: 6), 600);
+    expect(nightMinutesOf(shift, start: 0, end: 6), 360);
+    expect(nightMinutesOf(shift, start: 6, end: 6), 0);
+
+    final breaks = estimatePay(
+      month,
+      sample(),
+      types,
+      const PaySettings(amount: 10000, breakMinutes: 30, night: Premium.off),
+    );
+    expect(breaks.workedMinutes, (8 * 60 + 30) + (14 * 60 + 30));
+  });
+
+  test('settings saved before pay bases existed still load', () {
+    final hourly = PaySettings.fromJson({
+      'hourlyWage': 9860,
+      'nightPremium': false,
+      'weekendPremium': true,
+      'breakMinutes': 30,
+    });
+    expect(hourly.basis, PayBasis.hourly);
+    expect(hourly.amount, 9860);
+    expect(hourly.night, Premium.off);
+    expect(hourly.weekend, Premium.legal);
+    expect(hourly.breakMinutes, 30);
+    final monthly = PaySettings.fromJson({'basePay': 2500000});
+    expect(monthly.basis, PayBasis.monthly);
+    expect(monthly.amount, 2500000);
+    expect(monthly.night, Premium.legal);
   });
 
   test('leave counts within the leave year, half days included', () {
@@ -115,8 +192,15 @@ void main() {
 
   test('settings and swaps survive JSON and reject junk', () {
     const p = PaySettings(
-      hourlyWage: 9860,
-      breakMinutes: 30,
+      basis: PayBasis.annual,
+      amount: 42000000,
+      ordinaryHourly: 18000,
+      monthlyHours: 180,
+      night: Premium(PremiumMode.perShift, 20000),
+      nightStart: 21,
+      nightEnd: 7,
+      weekend: Premium(PremiumMode.rate, 30),
+      breakMinutes: 45,
       allowances: {'night': 40000},
       payday: 10,
       paidNextMonth: false,
@@ -174,7 +258,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('pay-wage')), '10000');
       await tester.tap(find.byKey(const ValueKey('pay-save')));
       await tester.pumpAndSettle();
-      expect(work.pay.hourlyWage, 10000);
+      expect(work.pay.amount, 10000);
       expect(find.text('260,000원'), findsOneWidget); // 220,000 + 40,000 night
       await tester.tap(find.byKey(const ValueKey('pay-to-ledger')));
       await tester.pumpAndSettle();
@@ -183,6 +267,50 @@ void main() {
       expect(income.amount, 260000);
       expect(income.date, DateTime(2030, 7, 25));
       expect(income.category, '급여');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a monthly salary with per-shift night pay and own breaks', (
+      tester,
+    ) async {
+      final (_, work, _) = await open(tester);
+      await tester.tap(find.byKey(const ValueKey('pay-setup')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('월급'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('pay-wage')), '3000000');
+      await tester.enterText(find.byKey(const ValueKey('pay-hours')), '200');
+      await tester.pump();
+      expect(find.text('자동 15,000'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey('pay-night-mode')),
+          matching: find.text('1회당'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('pay-night-value')),
+        '30000',
+      );
+      await tester.ensureVisible(find.byKey(const ValueKey('pay-break-mode')));
+      await tester.tap(find.text('직접 입력'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('pay-break-minutes')),
+        '90',
+      );
+      await tester.tap(find.byKey(const ValueKey('pay-save')));
+      await tester.pumpAndSettle();
+      final pay = work.pay;
+      expect(pay.basis, PayBasis.monthly);
+      expect(pay.amount, 3000000);
+      expect(pay.monthlyHours, 200);
+      expect(pay.ordinaryHourly, isNull);
+      expect(pay.night, const Premium(PremiumMode.perShift, 30000));
+      expect(pay.breakMinutes, 90);
+      expect(find.text('3,030,000원'), findsOneWidget);
+      expect(find.text('야간 수당 1번 × 30,000'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 
@@ -219,7 +347,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     final remote = FakeRemote()..unsupported = {'pay_settings'};
     final work = WorkStore(prefix: 'sync.work');
-    await work.savePay(const PaySettings(hourlyWage: 12000));
+    await work.savePay(const PaySettings(amount: 12000));
     await work.saveLeave(const LeaveSettings(totalDays: 20));
     final engine = CloudSyncEngine(
       remote: remote,
@@ -234,7 +362,7 @@ void main() {
     // After the migration runs, the stored pay goes up too.
     remote.unsupported = {};
     await engine.run('u1');
-    expect(prefs['pay_settings']!['value'], containsPair('hourlyWage', 12000));
+    expect(prefs['pay_settings']!['value'], containsPair('amount', 12000));
 
     // Another device's swaps come down.
     prefs['shift_swaps'] = {

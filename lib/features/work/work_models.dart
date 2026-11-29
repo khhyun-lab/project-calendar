@@ -7,27 +7,113 @@ import '../../widgets/schedule_list.dart' show isOffShift;
 int _int(Object? v, int fallback, {int min = 0, int max = 1 << 40}) =>
     ((v as num?)?.toInt() ?? fallback).clamp(min, max);
 
-/// How pay is estimated. Both an hourly wage and a monthly base with
-/// per-shift allowances are supported, since hospitals and factories differ.
+/// What the base amount means.
+enum PayBasis {
+  hourly('시급'),
+  monthly('월급'),
+  annual('연봉');
+
+  const PayBasis(this.label);
+  final String label;
+}
+
+/// How an extra for night or weekend work is paid.
+enum PremiumMode {
+  none('없음'),
+  rate('가산율'),
+  perHour('시간당'),
+  perShift('1회당');
+
+  const PremiumMode(this.label);
+  final String label;
+}
+
+/// An extra for night or weekend work: a percentage of the hourly rate,
+/// a fixed amount per hour, or a fixed amount per shift.
+class Premium {
+  const Premium(this.mode, [this.value = 0]);
+  static const off = Premium(PremiumMode.none);
+  static const legal = Premium(PremiumMode.rate, 50);
+
+  final PremiumMode mode;
+
+  /// Percent for [PremiumMode.rate], won otherwise.
+  final int value;
+
+  bool get active => mode != PremiumMode.none && value > 0;
+
+  int amount({
+    required int minutes,
+    required int shifts,
+    required double rate,
+  }) => !active
+      ? 0
+      : switch (mode) {
+          PremiumMode.rate => (minutes / 60 * rate * value / 100).round(),
+          PremiumMode.perHour => (minutes / 60 * value).round(),
+          PremiumMode.perShift => shifts * value,
+          PremiumMode.none => 0,
+        };
+
+  Map<String, Object?> toJson() => {'mode': mode.name, 'value': value};
+
+  static Premium fromJson(Object? json, Premium fallback) {
+    if (json is! Map) return fallback;
+    final mode = PremiumMode.values
+        .where((m) => m.name == json['mode'])
+        .firstOrNull;
+    if (mode == null) return fallback;
+    return Premium(
+      mode,
+      _int(json['value'], 0, max: mode == PremiumMode.rate ? 1000 : 10000000),
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Premium && other.mode == mode && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(mode, value);
+}
+
+/// How pay is estimated. Workplaces differ, so the basis (hourly, monthly,
+/// yearly), night and weekend extras and breaks are all set by the user.
 class PaySettings {
   const PaySettings({
-    this.hourlyWage = 0,
-    this.basePay = 0,
-    this.nightPremium = true,
-    this.weekendPremium = false,
+    this.basis = PayBasis.hourly,
+    this.amount = 0,
+    this.ordinaryHourly,
+    this.monthlyHours = 209,
+    this.night = Premium.legal,
+    this.nightStart = 22,
+    this.nightEnd = 6,
+    this.weekend = Premium.off,
     this.breakMinutes,
     this.allowances = const {},
     this.payday = 25,
     this.paidNextMonth = true,
   });
 
-  final int hourlyWage, basePay;
+  final PayBasis basis;
 
-  /// +50% for hours between 22:00 and 06:00.
-  final bool nightPremium;
+  /// Pre-tax hourly wage, monthly salary or annual salary, by [basis].
+  final int amount;
 
-  /// +50% for shifts starting on Saturday or Sunday.
-  final bool weekendPremium;
+  /// Hourly rate used for extras on a monthly or yearly salary. null works
+  /// it out from the salary and [monthlyHours].
+  final int? ordinaryHourly;
+
+  /// Paid hours a month (209 is the usual full-time figure in Korea).
+  final int monthlyHours;
+
+  final Premium night;
+
+  /// Night hours, e.g. 22 → 6 (the legal window).
+  final int nightStart, nightEnd;
+
+  /// For shifts starting on Saturday or Sunday.
+  final Premium weekend;
 
   /// Unpaid break per shift; null follows the legal minimum
   /// (30 min from 4 h, 60 min from 8 h).
@@ -39,25 +125,51 @@ class PaySettings {
   final int payday;
   final bool paidNextMonth;
 
-  bool get configured =>
-      hourlyWage > 0 || basePay > 0 || allowances.values.any((v) => v > 0);
+  bool get configured => amount > 0 || allowances.values.any((v) => v > 0);
 
-  static const breakChoices = <int?>[null, 0, 30, 60, 90, 120];
+  /// Monthly salary before extras (0 for hourly pay).
+  int get monthlyBase => switch (basis) {
+    PayBasis.hourly => 0,
+    PayBasis.monthly => amount,
+    PayBasis.annual => (amount / 12).round(),
+  };
+
+  /// Hourly rate worked out from the salary.
+  double get derivedHourly => basis == PayBasis.hourly
+      ? amount.toDouble()
+      : monthlyHours <= 0
+      ? 0
+      : monthlyBase / monthlyHours;
+
+  /// Hourly rate that percentage extras are based on.
+  double get hourlyRate => basis == PayBasis.hourly
+      ? amount.toDouble()
+      : (ordinaryHourly?.toDouble() ?? derivedHourly);
 
   PaySettings copyWith({
-    int? hourlyWage,
-    int? basePay,
-    bool? nightPremium,
-    bool? weekendPremium,
+    PayBasis? basis,
+    int? amount,
+    int? Function()? ordinaryHourly,
+    int? monthlyHours,
+    Premium? night,
+    int? nightStart,
+    int? nightEnd,
+    Premium? weekend,
     int? Function()? breakMinutes,
     Map<String, int>? allowances,
     int? payday,
     bool? paidNextMonth,
   }) => PaySettings(
-    hourlyWage: hourlyWage ?? this.hourlyWage,
-    basePay: basePay ?? this.basePay,
-    nightPremium: nightPremium ?? this.nightPremium,
-    weekendPremium: weekendPremium ?? this.weekendPremium,
+    basis: basis ?? this.basis,
+    amount: amount ?? this.amount,
+    ordinaryHourly: ordinaryHourly == null
+        ? this.ordinaryHourly
+        : ordinaryHourly(),
+    monthlyHours: monthlyHours ?? this.monthlyHours,
+    night: night ?? this.night,
+    nightStart: nightStart ?? this.nightStart,
+    nightEnd: nightEnd ?? this.nightEnd,
+    weekend: weekend ?? this.weekend,
     breakMinutes: breakMinutes == null ? this.breakMinutes : breakMinutes(),
     allowances: allowances ?? this.allowances,
     payday: payday ?? this.payday,
@@ -65,10 +177,14 @@ class PaySettings {
   );
 
   Map<String, Object?> toJson() => {
-    'hourlyWage': hourlyWage,
-    'basePay': basePay,
-    'nightPremium': nightPremium,
-    'weekendPremium': weekendPremium,
+    'basis': basis.name,
+    'amount': amount,
+    'ordinaryHourly': ordinaryHourly,
+    'monthlyHours': monthlyHours,
+    'night': night.toJson(),
+    'nightStart': nightStart,
+    'nightEnd': nightEnd,
+    'weekend': weekend.toJson(),
     'breakMinutes': breakMinutes,
     'allowances': allowances,
     'payday': payday,
@@ -77,12 +193,38 @@ class PaySettings {
 
   factory PaySettings.fromJson(Map json) {
     final brk = (json['breakMinutes'] as num?)?.toInt();
+    var basis = PayBasis.values
+        .where((b) => b.name == json['basis'])
+        .firstOrNull;
+    var amount = _int(json['amount'], 0, max: 100000000000);
+    // Settings saved before the basis existed.
+    if (basis == null) {
+      final wage = _int(json['hourlyWage'], 0, max: 10000000);
+      final base = _int(json['basePay'], 0, max: 1000000000);
+      basis = wage == 0 && base > 0 ? PayBasis.monthly : PayBasis.hourly;
+      amount = basis == PayBasis.monthly ? base : wage;
+    }
+    final ordinary = (json['ordinaryHourly'] as num?)?.toInt();
     return PaySettings(
-      hourlyWage: _int(json['hourlyWage'], 0, max: 10000000),
-      basePay: _int(json['basePay'], 0, max: 1000000000),
-      nightPremium: json['nightPremium'] != false,
-      weekendPremium: json['weekendPremium'] == true,
-      breakMinutes: breakChoices.contains(brk) ? brk : null,
+      basis: basis,
+      amount: amount,
+      ordinaryHourly: ordinary == null || ordinary <= 0
+          ? null
+          : ordinary.clamp(1, 10000000),
+      monthlyHours: _int(json['monthlyHours'], 209, min: 1, max: 744),
+      night: json.containsKey('night')
+          ? Premium.fromJson(json['night'], Premium.legal)
+          : json['nightPremium'] == false
+          ? Premium.off
+          : Premium.legal,
+      nightStart: _int(json['nightStart'], 22, max: 23),
+      nightEnd: _int(json['nightEnd'], 6, max: 23),
+      weekend: json.containsKey('weekend')
+          ? Premium.fromJson(json['weekend'], Premium.off)
+          : json['weekendPremium'] == true
+          ? Premium.legal
+          : Premium.off,
+      breakMinutes: brk?.clamp(0, 720),
       allowances: {
         for (final e in ((json['allowances'] as Map?) ?? const {}).entries)
           if (e.value is num && (e.value as num) > 0)
@@ -99,14 +241,17 @@ class PayEstimate {
     required this.shifts,
     required this.workedMinutes,
     required this.nightMinutes,
+    required this.nightShifts,
     required this.weekendMinutes,
+    required this.weekendShifts,
     required this.base,
     required this.hourly,
     required this.night,
     required this.weekend,
     required this.allowances,
   });
-  final int shifts, workedMinutes, nightMinutes, weekendMinutes;
+  final int shifts, workedMinutes;
+  final int nightMinutes, nightShifts, weekendMinutes, weekendShifts;
   final int base, hourly, night, weekend, allowances;
   int get total => base + hourly + night + weekend + allowances;
 }
@@ -117,20 +262,21 @@ int _overlap(DateTime a0, DateTime a1, DateTime b0, DateTime b1) {
   return e.isAfter(s) ? e.difference(s).inMinutes : 0;
 }
 
-/// Minutes of [s] between 22:00 and 06:00.
-int nightMinutesOf(Schedule s) {
-  final end = s.effectiveEndTime;
+/// Minutes of [s] inside the night window, 22:00 to 06:00 unless given.
+int nightMinutesOf(Schedule s, {int start = 22, int end = 6}) {
+  if (start == end) return 0;
+  final shiftEnd = s.effectiveEndTime;
   var total = 0;
   for (
     var day = DateUtils.dateOnly(s.startTime).subtract(const Duration(days: 1));
-    day.isBefore(end);
+    day.isBefore(shiftEnd);
     day = DateTime(day.year, day.month, day.day + 1)
   ) {
     total += _overlap(
       s.startTime,
-      end,
-      DateTime(day.year, day.month, day.day, 22),
-      DateTime(day.year, day.month, day.day + 1, 6),
+      shiftEnd,
+      DateTime(day.year, day.month, day.day, start),
+      DateTime(day.year, day.month, day.day + (end < start ? 1 : 0), end),
     );
   }
   return total;
@@ -163,28 +309,38 @@ PayEstimate estimatePay(
   PaySettings p,
 ) {
   final byId = {for (final t in types) t.id: t};
-  var worked = 0, night = 0, weekend = 0, allowances = 0;
+  var worked = 0, night = 0, nightShifts = 0, weekend = 0, weekendShifts = 0;
+  var allowances = 0;
   final shifts = workShiftsIn(month, schedules, byId);
   for (final s in shifts) {
     final length = s.effectiveEndTime.difference(s.startTime).inMinutes;
     final w = (length - breakFor(length, p.breakMinutes)).clamp(0, length);
     worked += w;
-    final n = nightMinutesOf(s);
+    final n = nightMinutesOf(s, start: p.nightStart, end: p.nightEnd);
+    if (n > 0) nightShifts++;
     night += n > w ? w : n;
-    if (s.startTime.weekday >= DateTime.saturday) weekend += w;
+    if (s.startTime.weekday >= DateTime.saturday) {
+      weekend += w;
+      weekendShifts++;
+    }
     allowances += p.allowances[s.shiftTypeId] ?? 0;
   }
-  int won(int minutes, double rate) =>
-      (minutes / 60 * p.hourlyWage * rate).round();
+  final rate = p.hourlyRate;
   return PayEstimate(
     shifts: shifts.length,
     workedMinutes: worked,
     nightMinutes: night,
+    nightShifts: nightShifts,
     weekendMinutes: weekend,
-    base: p.basePay,
-    hourly: won(worked, 1),
-    night: p.nightPremium ? won(night, 0.5) : 0,
-    weekend: p.weekendPremium ? won(weekend, 0.5) : 0,
+    weekendShifts: weekendShifts,
+    base: p.monthlyBase,
+    hourly: p.basis == PayBasis.hourly ? (worked / 60 * p.amount).round() : 0,
+    night: p.night.amount(minutes: night, shifts: nightShifts, rate: rate),
+    weekend: p.weekend.amount(
+      minutes: weekend,
+      shifts: weekendShifts,
+      rate: rate,
+    ),
     allowances: allowances,
   );
 }
