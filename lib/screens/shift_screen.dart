@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
@@ -53,31 +51,9 @@ class _ShiftScreenState extends State<ShiftScreen> {
   /// Days tapped on the calendar; picking a shift below fills them all.
   final Set<DateTime> _selectedDays = {};
 
-  /// A short message in the bar above the shift chips, so nothing covers
-  /// the chips while filling in the month.
-  String? _notice;
-  bool _noticeWarn = false;
+  /// Puts back the last change; shown as the first chip until the next
+  /// change or month.
   VoidCallback? _undo;
-  Timer? _noticeTimer;
-
-  void _showNotice(String text, {VoidCallback? undo, bool warn = false}) {
-    _noticeTimer?.cancel();
-    setState(() {
-      _notice = text;
-      _noticeWarn = warn;
-      _undo = undo;
-    });
-    _noticeTimer = Timer(const Duration(seconds: 4), _clearNotice);
-  }
-
-  void _clearNotice() {
-    _noticeTimer?.cancel();
-    if (!mounted || _notice == null) return;
-    setState(() {
-      _notice = null;
-      _undo = null;
-    });
-  }
 
   @override
   void initState() {
@@ -105,7 +81,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
   void dispose() {
     widget.store.removeListener(_refresh);
     _typeStore.removeListener(_typesChanged);
-    _noticeTimer?.cancel();
     super.dispose();
   }
 
@@ -117,6 +92,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
         1,
       );
       _selectedDays.clear();
+      _undo = null;
     });
   }
 
@@ -150,7 +126,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
   }
 
   void _onDayTapped(DateTime day) {
-    _clearNotice();
     setState(() {
       if (!_selectedDays.add(day)) _selectedDays.remove(day);
     });
@@ -162,7 +137,17 @@ class _ShiftScreenState extends State<ShiftScreen> {
 
   List<DateTime> get _sortedSelection => _selectedDays.toList()..sort();
 
-  void _remindToPick() => _showNotice('먼저 달력에서 날짜를 눌러 주세요', warn: true);
+  void _remindToPick() {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('먼저 달력에서 날짜를 눌러 주세요'),
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(milliseconds: 1500),
+      ),
+    );
+  }
 
   /// Fills every selected day with [type].
   void _applyType(ShiftType type) {
@@ -198,11 +183,10 @@ class _ShiftScreenState extends State<ShiftScreen> {
     final touched = days.toList();
     final before = widget.store.shiftsStartingOn(touched);
     change();
-    _showNotice(
-      message,
-      undo: () {
+    setState(
+      () => _undo = () {
         widget.store.restoreShifts(touched, before);
-        _showNotice('되돌렸어요');
+        setState(() => _undo = null);
       },
     );
   }
@@ -237,7 +221,13 @@ class _ShiftScreenState extends State<ShiftScreen> {
                       ),
                       TextButton.icon(
                         icon: const Icon(CupertinoIcons.add, size: 16),
-                        label: const Text('추가'),
+                        label: Text(
+                          '추가',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.label,
+                          ),
+                        ),
                         onPressed: () async {
                           Navigator.pop(sheetCtx);
                           await _editShiftTypeDialog();
@@ -667,18 +657,16 @@ class _ShiftScreenState extends State<ShiftScreen> {
               borderRadius: BorderRadius.circular(AppRadius.card),
             ),
             onSelected: (value) => switch (value) {
-              'work' => _openWork(WorkTab.pay),
-              'leave' => _openWork(WorkTab.leave),
-              'swaps' => _openWork(WorkTab.swaps),
-              'repeat' => _showRotationDialog(),
+              'types' => _showShiftTypeManageSheet(),
               _ => _clearMonth(),
             },
             itemBuilder: (_) => [
-              _menuItem('work', CupertinoIcons.money_dollar_circle, '급여 계산'),
-              _menuItem('leave', CupertinoIcons.sun_max, '연차'),
-              _menuItem('swaps', CupertinoIcons.arrow_2_squarepath, '근무 교환 기록'),
+              _menuItem(
+                'types',
+                CupertinoIcons.slider_horizontal_3,
+                '근무 종류 관리',
+              ),
               const PopupMenuDivider(),
-              _menuItem('repeat', CupertinoIcons.repeat, '근무 반복'),
               _menuItem(
                 'clear',
                 CupertinoIcons.trash,
@@ -797,7 +785,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
                     onPanStart: (d) {
                       final day = at(d.localPosition);
                       if (day == null) return;
-                      _clearNotice();
                       _dragAdding = !_selectedDays.contains(day);
                       _dragTo(day);
                     },
@@ -852,132 +839,82 @@ class _ShiftScreenState extends State<ShiftScreen> {
             child: AppGlass(
               radius: AppRadius.sheet,
               padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
+              // Up to two lines of shift chips; more scroll inside.
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 84),
+                child: SingleChildScrollView(
+                  key: const ValueKey('shift-chips'),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
                     children: [
-                      Expanded(
-                        child: Text(
-                          _notice ??
-                              (_selectedDays.isEmpty
-                                  ? '날짜를 누른 뒤 근무를 고르세요 · 여러 날도 돼요'
-                                  : '${_daysLabel(_sortedSelection)} 선택됨 · 근무를 고르세요'),
-                          key: const ValueKey('shift-hint'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: _notice == null && _selectedDays.isEmpty
-                                ? FontWeight.w400
-                                : FontWeight.w600,
-                            color: _noticeWarn && _notice != null
-                                ? AppColors.destructive
-                                : _notice != null
-                                ? AppColors.label
-                                : _selectedDays.isEmpty
-                                ? AppColors.secondaryLabel
-                                : AppColors.accent,
-                          ),
-                        ),
-                      ),
                       if (_undo case final undo?)
-                        TextButton(
+                        ActionChip(
                           key: const ValueKey('shift-undo'),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            CupertinoIcons.arrow_uturn_left,
+                            size: 15,
+                            color: AppColors.label,
+                          ),
+                          label: Text(
+                            '되돌리기',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.label,
+                            ),
                           ),
                           onPressed: undo,
-                          child: const Text(
-                            '실행 취소',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                        )
-                      else if (_selectedDays.isNotEmpty)
-                        TextButton(
-                          key: const ValueKey('shift-clear-selection'),
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                          onPressed: () => setState(_selectedDays.clear),
-                          child: const Text(
-                            '선택 해제',
-                            style: TextStyle(fontSize: 14),
-                          ),
-                        )
-                      else
-                        TextButton.icon(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                          ),
-                          onPressed: _showShiftTypeManageSheet,
-                          icon: const Icon(
-                            CupertinoIcons.slider_horizontal_3,
-                            size: 15,
-                          ),
-                          label: const Text(
-                            '근무 종류',
-                            style: TextStyle(fontSize: 14),
-                          ),
                         ),
-                    ],
-                  ),
-                  SizedBox(
-                    height: 44,
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: AnimatedOpacity(
-                        duration: const Duration(milliseconds: 150),
-                        opacity: _selectedDays.isEmpty ? 0.55 : 1,
-                        child: Row(
-                          children: [
-                            for (final type in _shiftTypes)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 6),
-                                child: GestureDetector(
-                                  onLongPress: () =>
-                                      _editShiftTypeDialog(type: type),
-                                  child: ActionChip(
-                                    key: ValueKey('shift-stamp-${type.id}'),
-                                    visualDensity: VisualDensity.compact,
-                                    backgroundColor: type.color.withValues(
-                                      alpha: 0.14,
-                                    ),
-                                    side: BorderSide(
-                                      color: type.color.withValues(alpha: 0.5),
-                                    ),
-                                    avatar: CircleAvatar(
-                                      radius: 5,
-                                      backgroundColor: type.color,
-                                    ),
-                                    label: Text(
-                                      type.name,
-                                      maxLines: 1,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600,
-                                        color: AppColors.label,
-                                      ),
-                                    ),
-                                    onPressed: () => _applyType(type),
-                                  ),
+                      for (final type in _shiftTypes)
+                        AnimatedOpacity(
+                          duration: const Duration(milliseconds: 150),
+                          // Dimmed until a date is picked.
+                          opacity: _selectedDays.isEmpty ? 0.55 : 1,
+                          child: GestureDetector(
+                            onLongPress: () => _editShiftTypeDialog(type: type),
+                            child: ActionChip(
+                              key: ValueKey('shift-stamp-${type.id}'),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor: type.color.withValues(
+                                alpha: 0.14,
+                              ),
+                              side: BorderSide(
+                                color: type.color.withValues(alpha: 0.5),
+                              ),
+                              avatar: CircleAvatar(
+                                radius: 5,
+                                backgroundColor: type.color,
+                              ),
+                              label: Text(
+                                type.name,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.label,
                                 ),
                               ),
-                            ActionChip(
-                              visualDensity: VisualDensity.compact,
-                              avatar: const Icon(CupertinoIcons.add, size: 15),
-                              label: const Text('추가'),
-                              onPressed: () => _editShiftTypeDialog(),
+                              onPressed: () => _applyType(type),
                             ),
-                          ],
+                          ),
                         ),
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: const Icon(CupertinoIcons.add, size: 15),
+                        label: Text(
+                          '추가',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppColors.label,
+                          ),
+                        ),
+                        onPressed: () => _editShiftTypeDialog(),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),

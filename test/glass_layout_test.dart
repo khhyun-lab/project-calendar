@@ -108,7 +108,7 @@ void main() {
 
     await tester.tap(find.text('근무표'));
     await tester.pumpAndSettle();
-    expect(find.text('근무 종류'), findsOneWidget);
+    expect(find.text('사진 입력'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

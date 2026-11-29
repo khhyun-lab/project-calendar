@@ -111,18 +111,25 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    int shaded() => find
+        .byWidgetPredicate(
+          (w) => w is Semantics && w.properties.selected == true,
+        )
+        .evaluate()
+        .length;
     // A shift with nothing selected only asks for a date first.
     await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
     await tester.pump();
     expect(find.text('먼저 달력에서 날짜를 눌러 주세요'), findsOneWidget);
     expect(store.schedules, hasLength(4));
+    await tester.pumpAndSettle(const Duration(seconds: 2));
 
     await tester.tap(find.byKey(const ValueKey('shift-day-1')));
     await tester.tap(find.byKey(const ValueKey('shift-day-2')));
     await tester.tap(find.byKey(const ValueKey('shift-day-2')));
     await tester.tap(find.byKey(const ValueKey('shift-day-3')));
     await tester.pumpAndSettle();
-    expect(find.text('2일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    expect(shaded(), 2);
     expect(store.schedules, hasLength(4));
     await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
     await tester.pumpAndSettle();
@@ -136,7 +143,7 @@ void main() {
         DateTime(month.year, month.month, 3, 18),
       ]),
     );
-    expect(find.text('2일에 야간 입력'), findsOneWidget);
+    expect(shaded(), 0);
 
     // Undo puts the month back, then filling again works.
     await tester.tap(find.byKey(const ValueKey('shift-undo')));
@@ -145,17 +152,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('shift-day-1')));
     await tester.tap(find.byKey(const ValueKey('shift-day-3')));
     await tester.tap(find.byKey(const ValueKey('shift-stamp-night')));
-    await tester.pump(const Duration(seconds: 5));
-    expect(find.byKey(const ValueKey('shift-undo')), findsNothing);
-    expect(find.text('날짜를 누른 뒤 근무를 고르세요 · 여러 날도 돼요'), findsOneWidget);
-
-    // Clearing the selection changes nothing.
-    final count = store.schedules.length;
-    await tester.tap(find.byKey(const ValueKey('shift-day-4')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('shift-clear-selection')));
-    await tester.pumpAndSettle();
-    expect(store.schedules, hasLength(count));
+    expect(find.byKey(const ValueKey('shift-undo')), findsOneWidget);
 
     // Erase removes only the shifts on the selected days.
     await tester.tap(find.byKey(const ValueKey('shift-day-3')));
@@ -179,13 +177,13 @@ void main() {
     }
     await drag.up();
     await tester.pumpAndSettle();
-    expect(find.text('4일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    expect(shaded(), 4);
     drag = await tester.startGesture(c(10));
     await drag.moveTo(c(11));
     await tester.pump();
     await drag.up();
     await tester.pumpAndSettle();
-    expect(find.text('2일 선택됨 · 근무를 고르세요'), findsOneWidget);
+    expect(shaded(), 2);
     await tester.tap(find.byKey(const ValueKey('shift-stamp-day')));
     await tester.pumpAndSettle();
     expect(
@@ -199,7 +197,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('shift-day-5')));
     await tester.tap(find.byTooltip('근무표 다음 달'));
     await tester.pumpAndSettle();
-    expect(find.text('날짜를 누른 뒤 근무를 고르세요 · 여러 날도 돼요'), findsOneWidget);
+    expect(shaded(), 0);
+    expect(find.byKey(const ValueKey('shift-undo')), findsNothing);
     expect(next.month, isNot(month.month));
     expect(tester.takeException(), isNull);
   });

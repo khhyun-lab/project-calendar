@@ -112,7 +112,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('근무 종류'));
+      await tester.tap(find.byKey(const ValueKey('shift-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('근무 종류 관리'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('수정').first);
       await tester.pumpAndSettle();
@@ -159,11 +161,8 @@ void main() {
         store.schedules.singleWhere((s) => s.startTime.day == 2).displayText,
         '근무',
       );
-      // The undo button goes away by itself.
-      expect(find.text('실행 취소'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 4));
-      await tester.pumpAndSettle();
-      expect(find.text('실행 취소'), findsNothing);
+      // The last change can be undone from the chip row.
+      expect(find.text('되돌리기'), findsOneWidget);
       final fromPhoto = ShiftPhotoParser.schedule(
         DateTime(now.year, now.month),
         3,
