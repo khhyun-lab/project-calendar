@@ -15,7 +15,6 @@ import '../stores/shift_type_store.dart';
 import '../features/shift_photo/shift_photo_screen.dart';
 import '../features/shift_repeat/shift_repeat_sheet.dart';
 import '../features/shift_share/shift_share.dart';
-import '../features/work/work_models.dart';
 import '../features/work/work_screen.dart';
 import '../features/work/work_store.dart';
 import '../stores/ledger_store.dart';
@@ -85,7 +84,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
     _shiftTypes = List.from(_typeStore.types);
     widget.store.addListener(_refresh);
     _typeStore.addListener(_typesChanged);
-    _work.addListener(_refresh);
   }
 
   WorkStore get _work => widget.work ?? WorkStore.instance;
@@ -106,7 +104,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
   void dispose() {
     widget.store.removeListener(_refresh);
     _typeStore.removeListener(_typesChanged);
-    _work.removeListener(_refresh);
     _noticeTimer?.cancel();
     super.dispose();
   }
@@ -678,17 +675,15 @@ class _ShiftScreenState extends State<ShiftScreen> {
       ),
       body: Column(
         children: [
-          SizedBox(
-            height: 40,
-            child: ListView(
-              key: const ValueKey('shift-tools'),
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+          Padding(
+            key: const ValueKey('shift-tools'),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 2),
+            child: Row(
               children: [
                 _tool(
                   const ValueKey('shift-tool-photo'),
                   CupertinoIcons.camera,
-                  '사진으로 입력',
+                  '사진 입력',
                   () => Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -709,13 +704,13 @@ class _ShiftScreenState extends State<ShiftScreen> {
                 _tool(
                   const ValueKey('shift-tool-pay'),
                   CupertinoIcons.money_dollar_circle,
-                  _payLabel(),
+                  '급여',
                   () => _openWork(WorkTab.pay),
                 ),
                 _tool(
                   const ValueKey('shift-tool-leave'),
                   CupertinoIcons.sun_max,
-                  _leaveLabel(),
+                  '연차',
                   () => _openWork(WorkTab.leave),
                 ),
                 _tool(
@@ -723,6 +718,13 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   CupertinoIcons.arrow_2_squarepath,
                   '교환 기록',
                   () => _openWork(WorkTab.swaps),
+                ),
+                _tool(
+                  const ValueKey('shift-erase'),
+                  CupertinoIcons.delete_left,
+                  '지우기',
+                  _eraseSelected,
+                  destructive: true,
                 ),
               ],
             ),
@@ -906,26 +908,6 @@ class _ShiftScreenState extends State<ShiftScreen> {
                                   ),
                                 ),
                               ),
-                            Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: ActionChip(
-                                key: const ValueKey('shift-erase'),
-                                visualDensity: VisualDensity.compact,
-                                avatar: Icon(
-                                  CupertinoIcons.delete_left,
-                                  size: 15,
-                                  color: AppColors.destructive,
-                                ),
-                                label: Text(
-                                  '지우기',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppColors.destructive,
-                                  ),
-                                ),
-                                onPressed: _eraseSelected,
-                              ),
-                            ),
                             ActionChip(
                               visualDensity: VisualDensity.compact,
                               avatar: const Icon(CupertinoIcons.add, size: 15),
@@ -946,59 +928,41 @@ class _ShiftScreenState extends State<ShiftScreen> {
     );
   }
 
-  Widget _tool(Key key, IconData icon, String label, VoidCallback onTap) =>
-      Padding(
-        padding: const EdgeInsets.only(right: 6, top: 2, bottom: 2),
-        child: Material(
-          color: AppColors.surface,
-          shape: StadiumBorder(side: BorderSide(color: AppColors.separator)),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            key: key,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: 16, color: AppColors.accent),
-                  const SizedBox(width: 5),
-                  Text(
-                    label,
-                    style: TextStyle(fontSize: 14, color: AppColors.label),
+  Widget _tool(
+    Key key,
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    bool destructive = false,
+  }) {
+    final color = destructive ? AppColors.destructive : AppColors.accent;
+    return Expanded(
+      child: InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(AppRadius.small),
+        onTap: onTap,
+        child: SizedBox(
+          height: 50,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 21, color: color),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: destructive ? color : AppColors.label,
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
         ),
-      );
-
-  String _payLabel() {
-    final pay = _work.pay;
-    if (!pay.configured) return '급여 계산';
-    final total = estimatePay(
-      _currentMonth,
-      widget.store.schedules,
-      _shiftTypes,
-      pay,
-    ).total;
-    if (total <= 0) return '급여 계산';
-    return total >= 10000
-        ? '급여 약 ${(total / 10000).round()}만원'
-        : '급여 약 $total원';
-  }
-
-  String _leaveLabel() {
-    final left = leaveUsage(
-      DateTime.now(),
-      widget.store.schedules,
-      _shiftTypes,
-      _work.leave,
-    ).remaining;
-    final text = left == left.roundToDouble()
-        ? '${left.toInt()}'
-        : left.toStringAsFixed(1);
-    return '연차 $text일 남음';
+      ),
+    );
   }
 }

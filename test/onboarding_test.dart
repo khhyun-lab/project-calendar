@@ -102,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('onboarding-later')));
     await tester.pumpAndSettle();
-    expect(find.text('사진으로 입력'), findsOneWidget, reason: '근무표 tab');
+    expect(find.text('사진 입력'), findsOneWidget, reason: '근무표 tab');
 
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(TodayScheduleApp(scheduleStore: store));
