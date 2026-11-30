@@ -110,6 +110,11 @@ class TodayScheduleApp extends StatelessWidget {
       ? 'CupertinoSystemText'
       : null;
 
+  /// One observer for the app's lifetime. Changing the screen mode rebuilds
+  /// MaterialApp; a fresh observer there would start with no routes, count
+  /// 0 after the next pop and hide the native tab bar for good.
+  static final _routeObserver = NativeGlassRouteObserver();
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: AppearanceStore.instance,
@@ -122,7 +127,7 @@ class TodayScheduleApp extends StatelessWidget {
       locale: const Locale('ko', 'KR'),
       supportedLocales: const [Locale('ko', 'KR'), Locale('en')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      navigatorObservers: [NativeGlassRouteObserver()],
+      navigatorObservers: [_routeObserver],
       debugShowCheckedModeBanner: false,
       theme: AppTheme.data(Brightness.light, fontFamily: _fontFamily),
       darkTheme: AppTheme.data(Brightness.dark, fontFamily: _fontFamily),
