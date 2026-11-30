@@ -1,15 +1,15 @@
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
-
 import 'dart:async';
 
-import '../stores/schedule_store.dart';
-import '../widgets/app_glass.dart';
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:home_widget/home_widget.dart';
+
 import '../services/widget_service.dart';
-import '../widgets/home_widget_views.dart';
+import '../stores/schedule_store.dart';
 import '../theme/app_style.dart';
-import '../widgets/time_input.dart';
+import '../widgets/app_glass.dart';
+import '../widgets/home_widget_views.dart';
 
 class WidgetPreviewScreen extends StatefulWidget {
   final ScheduleStore store;
@@ -21,12 +21,17 @@ class WidgetPreviewScreen extends StatefulWidget {
 }
 
 class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
+  static const _sizes = ['4×2', '4×4', '4×6'];
+  static const _androidProviders = [
+    WidgetService.androidWidgetProvider4x2,
+    WidgetService.androidWidgetProvider4x4,
+    WidgetService.androidWidgetProvider4x6,
+  ];
+
   bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
 
-  int _selectedTab = 0; // 0: 4x2, 1: 4x4, 2: 4x6
-  TimeOfDay _customTime = TimeOfDay.now();
-  bool _useCustomTime = false;
-  bool _isSyncing = false;
+  int _selectedTab = 0;
+  bool _adding = false;
   Timer? _clock;
 
   @override
@@ -47,33 +52,106 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
     super.dispose();
   }
 
-  Future<void> _syncToHomeWidget() async {
-    setState(() => _isSyncing = true);
-
-    final success = await WidgetService.syncAllWidgets(
-      store: widget.store,
-      customTime: _useCustomTime ? _customTime : null,
-    );
-
+  Future<void> _addToHomeScreen() async {
+    // iOS has no API for an app to place a widget; show where to tap.
+    if (_isIOS) return _showIOSSteps();
+    setState(() => _adding = true);
+    var ok = false;
+    try {
+      if (await HomeWidget.isRequestPinWidgetSupported() == true) {
+        await WidgetService.syncAllWidgets(store: widget.store);
+        await HomeWidget.requestPinWidget(
+          androidName: _androidProviders[_selectedTab],
+        );
+        ok = true;
+      }
+    } catch (_) {}
     if (!mounted) return;
-
-    setState(() => _isSyncing = false);
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(success ? '위젯을 새로고침했어요' : '위젯을 새로고침하지 못했어요'),
-        backgroundColor: success
-            ? const Color(0xFF007AFF)
-            : const Color(0xFFD70015),
-      ),
-    );
+    setState(() => _adding = false);
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('홈 화면을 길게 눌러 위젯에서 AIOS를 추가해 주세요')),
+      );
+    }
   }
+
+  Future<void> _showIOSSteps() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: AppColors.surface,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              '${_sizes[_selectedTab]} 위젯 추가',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                color: AppColors.label,
+              ),
+            ),
+            const SizedBox(height: 16),
+            for (final (i, step) in [
+              '홈 화면 빈 곳을 길게 누르기',
+              '왼쪽 위 ‘편집’ → ‘위젯 추가’',
+              'AIOS 검색 → ${_sizes[_selectedTab]} 고르기',
+            ].indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppColors.accent,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        '${i + 1}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        step,
+                        style: TextStyle(fontSize: 15, color: AppColors.label),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
+            FilledButton(
+              key: const ValueKey('widget-add-ok'),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                backgroundColor: AppColors.accent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
-    final allSchedules = widget.store.schedules;
-    final displayTime = _useCustomTime ? _customTime : TimeOfDay.now();
+    final schedules = widget.store.schedules;
 
     return AppBackdrop(
       child: Scaffold(
@@ -86,7 +164,6 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
           children: [
-            // 1. 위젯 종류 세그먼트 버튼
             SegmentedButton<int>(
               showSelectedIcon: false,
               expandedInsets: EdgeInsets.zero,
@@ -95,7 +172,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                 minimumSize: const Size(0, 44),
               ),
               segments: [
-                for (final (i, label) in ['4×2', '4×4', '4×6'].indexed)
+                for (final (i, label) in _sizes.indexed)
                   ButtonSegment(value: i, label: Text(label, maxLines: 1)),
               ],
               selected: {_selectedTab},
@@ -103,9 +180,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                 setState(() => _selectedTab = set.first);
               },
             ),
-
             const SizedBox(height: 20),
-            // 3. Widget layout preview
             Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
@@ -120,110 +195,37 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                       ),
                     ],
                   ),
-                  child: _selectedTab == 0
-                      ? TwoDayWidgetView(
-                          now: DateTime.now(),
-                          schedules: allSchedules,
-                        )
-                      : (_selectedTab == 1
-                            ? DayCircularWidgetView(
-                                targetDay: now,
-                                schedules: allSchedules,
-                                displayTime: displayTime,
-                              )
-                            : CombinedWidgetView(
-                                targetMonth: now,
-                                targetDay: now,
-                                schedules: allSchedules,
-                                displayTime: displayTime,
-                              )),
+                  child: switch (_selectedTab) {
+                    0 => TwoDayWidgetView(now: now, schedules: schedules),
+                    1 => DayCircularWidgetView(
+                      targetDay: now,
+                      schedules: schedules,
+                      displayTime: TimeOfDay.fromDateTime(now),
+                    ),
+                    _ => CombinedWidgetView(
+                      targetMonth: now,
+                      targetDay: now,
+                      schedules: schedules,
+                      displayTime: TimeOfDay.fromDateTime(now),
+                    ),
+                  },
                 ),
               ),
             ),
-
             const SizedBox(height: 24),
-
-            // 4. 4x4 및 4x6용 "원형 일정 시간 설정" 컨트롤 (요구사항 4번)
-            if (_selectedTab != 0 && !_isIOS) ...[
-              Card(
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: AppColors.separator),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(
-                            CupertinoIcons.clock,
-                            size: 18,
-                            color: Color(0xFF007AFF),
-                          ),
-                          SizedBox(width: 8),
-                          Text(
-                            '미리보기 시각',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        title: const Text('직접 지정'),
-                        subtitle: Text(
-                          _useCustomTime
-                              ? '지정된 시간: ${_customTime.format(context)}'
-                              : '지금',
-                        ),
-                        value: _useCustomTime,
-                        onChanged: (val) {
-                          setState(() => _useCustomTime = val);
-                        },
-                      ),
-                      if (_useCustomTime) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            const Text(
-                              '기준 시간: ',
-                              style: TextStyle(fontWeight: FontWeight.w600),
-                            ),
-                            const SizedBox(width: 10),
-                            TimeInput(
-                              initialTime: _customTime,
-                              onChanged: (t) {
-                                if (t != null) setState(() => _customTime = t);
-                              },
-                            ),
-                          ],
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // 5. [홈 화면 위젯 즉시 동기화] 액션 버튼
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
+                key: const ValueKey('widget-add'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF007AFF),
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: _isSyncing
+                icon: _adding
                     ? const SizedBox(
                         width: 18,
                         height: 18,
@@ -232,15 +234,12 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                           strokeWidth: 2,
                         ),
                       )
-                    : const Icon(CupertinoIcons.arrow_clockwise),
-                label: Text(
-                  _isSyncing ? '새로고침 중…' : '위젯 새로고침',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+                    : const Icon(CupertinoIcons.add),
+                label: const Text(
+                  '홈 화면에 추가',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
-                onPressed: _isSyncing ? null : _syncToHomeWidget,
+                onPressed: _adding ? null : _addToHomeScreen,
               ),
             ),
           ],
