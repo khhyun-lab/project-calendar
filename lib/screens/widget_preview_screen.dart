@@ -98,7 +98,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                 const ButtonSegment(
                   value: 0,
                   label: Text(
-                    '캘린더',
+                    '오늘·내일',
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,
@@ -198,8 +198,8 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                     ],
                   ),
                   child: _selectedTab == 0
-                      ? MonthWidgetView(
-                          targetMonth: now,
+                      ? TwoDayWidgetView(
+                          now: DateTime.now(),
                           schedules: allSchedules,
                         )
                       : (_selectedTab == 1

@@ -40,10 +40,10 @@ Widget _toned(bool dark, Widget child) => _Tone(
 );
 
 // =============================================================================
-// 1. 4x2 위젯: 1달치 캘린더 (clear surface)
+// 1. 4x2 위젯: 오늘 | 내일 (matches the native NativeTwoDayView)
 // =============================================================================
-class MonthWidgetView extends StatelessWidget {
-  final DateTime targetMonth;
+class TwoDayWidgetView extends StatelessWidget {
+  final DateTime now;
   final List<Schedule> schedules;
   final double? width;
   final double? height;
@@ -52,11 +52,11 @@ class MonthWidgetView extends StatelessWidget {
   /// Null follows the app; the Android image passes false.
   final bool? dark;
 
-  const MonthWidgetView({
-    this.dark,
+  const TwoDayWidgetView({
     super.key,
-    required this.targetMonth,
+    required this.now,
     required this.schedules,
+    this.dark,
     this.width = 360,
     this.height = 170,
     this.glass = true,
@@ -64,32 +64,37 @@ class MonthWidgetView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final days = DateTime(targetMonth.year, targetMonth.month + 1, 0).day;
-    final offset = DateTime(targetMonth.year, targetMonth.month, 1).weekday % 7;
-    final rows = ((offset + days) / 7).ceil();
-    final now = DateTime.now();
-    final inCurrentMonth =
-        now.year == targetMonth.year && now.month == targetMonth.month;
-    final today = inCurrentMonth ? now.day : null;
-    final todaySchedules = schedules
-        .where(
-          (s) =>
-              s.startTime.isBefore(
-                DateTime(now.year, now.month, now.day + 1),
-              ) &&
-              s.effectiveEndTime.isAfter(
-                DateTime(now.year, now.month, now.day),
-              ),
-        )
-        .length;
-    final tone = _Tone(dark: dark ?? AppColors.isDark, child: const SizedBox());
-    final ink = tone.label;
-    Color columnColor(int column) => column == 0
-        ? tone.red
-        : column == 6
-        ? tone.blue
-        : ink;
+    final day = DateTime(now.year, now.month, now.day);
+    final next = DateTime(now.year, now.month, now.day + 1);
+    final after = DateTime(now.year, now.month, now.day + 2);
+    int order(Schedule a, Schedule b) {
+      final c = a.startTime.compareTo(b.startTime);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    }
 
+    final todayAll = schedules
+        .where(
+          (s) => s.startTime.isBefore(next) && s.effectiveEndTime.isAfter(day),
+        )
+        .toList();
+    final today =
+        todayAll.where((s) => s.effectiveEndTime.isAfter(now)).toList()
+          ..sort(order);
+    // What starts tomorrow, plus all-day items covering it.
+    final tomorrow =
+        schedules
+            .where(
+              (s) =>
+                  (!s.startTime.isBefore(next) &&
+                      s.startTime.isBefore(after)) ||
+                  (!s.startTime.isAfter(next) &&
+                      !s.effectiveEndTime.isBefore(after)),
+            )
+            .toList()
+          ..sort(order);
+    const weekdays = ['월', '화', '수', '목', '금', '토', '일'];
+    String label(DateTime d) => '${d.day}일 (${weekdays[d.weekday - 1]})';
+    final tone = _Tone(dark: dark ?? AppColors.isDark, child: const SizedBox());
     return _toned(
       tone.dark,
       AppGlass(
@@ -97,175 +102,152 @@ class MonthWidgetView extends StatelessWidget {
         width: width,
         height: height,
         radius: 24,
-        padding: const EdgeInsets.all(16),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final summaryWidth = math.min(76.0, constraints.maxWidth * 0.25);
-            final gridWidth = math.max(
-              0.0,
-              constraints.maxWidth - summaryWidth - 16,
-            );
-            final cellWidth = gridWidth / 7;
-            final rowHeight = math.max(
-              0.0,
-              (constraints.maxHeight - 20) / rows,
-            );
-            final numberSize = math.min(20.0, math.max(12.0, rowHeight - 4));
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox(
-                  width: summaryWidth,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${targetMonth.month}월',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: tone.red,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        today?.toString() ?? '${targetMonth.year}',
-                        style: TextStyle(
-                          fontSize: today == null ? 22 : 38,
-                          height: 1.15,
-                          fontWeight: FontWeight.w400,
-                          color: ink,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        inCurrentMonth ? '${now.month}월 ${now.day}일' : '월간 캘린더',
-                        style: TextStyle(fontSize: 10, color: tone.secondary),
-                      ),
-                      const Spacer(),
-                      Text(
-                        inCurrentMonth && todaySchedules > 0
-                            ? '일정 $todaySchedules개'
-                            : '오늘 일정 없음',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 10, color: tone.secondary),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 16),
-                SizedBox(
-                  width: gridWidth,
-                  child: Column(
-                    children: [
-                      Row(
-                        children: List.generate(
-                          7,
-                          (column) => SizedBox(
-                            width: cellWidth,
-                            height: 16,
-                            child: Center(
-                              child: Text(
-                                ['일', '월', '화', '수', '목', '금', '토'][column],
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w500,
-                                  color: columnColor(column)
-                                      .withValues(alpha: 0.65),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      ...List.generate(
-                        rows,
-                        (row) => Row(
-                          children: List.generate(7, (column) {
-                            final day = row * 7 + column - offset + 1;
-                            final valid = day > 0 && day <= days;
-                            final selected = valid && day == today;
-                            final events = valid
-                                ? schedules
-                                      .where(
-                                        (s) =>
-                                            s.startTime.isBefore(
-                                              DateTime(
-                                                targetMonth.year,
-                                                targetMonth.month,
-                                                day + 1,
-                                              ),
-                                            ) &&
-                                            s.effectiveEndTime.isAfter(
-                                              DateTime(
-                                                targetMonth.year,
-                                                targetMonth.month,
-                                                day,
-                                              ),
-                                            ),
-                                      )
-                                      .toList()
-                                : <Schedule>[];
-                            return SizedBox(
-                              width: cellWidth,
-                              height: rowHeight,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Container(
-                                    width: numberSize,
-                                    height: numberSize,
-                                    alignment: Alignment.center,
-                                    decoration: selected
-                                        ? BoxDecoration(
-                                            shape: BoxShape.circle,
-                                            color: tone.red,
-                                          )
-                                        : null,
-                                    child: Text(
-                                      valid ? '$day' : '',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: selected
-                                            ? FontWeight.w600
-                                            : FontWeight.w400,
-                                        color: selected
-                                            ? Colors.white
-                                            : columnColor(column),
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 1),
-                                  Container(
-                                    width: 2,
-                                    height: 2,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: events.isEmpty
-                                          ? Colors.transparent
-                                          : events.first.color,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: _DayColumn(
+                title: '오늘',
+                label: label(day),
+                items: today,
+                empty: todayAll.isEmpty ? '일정 없음' : '남은 일정 없음',
+                now: now,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(width: 0.5, color: tone.divider),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _DayColumn(
+                title: '내일',
+                label: label(next),
+                items: tomorrow,
+                empty: '일정 없음',
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+}
+
+class _DayColumn extends StatelessWidget {
+  const _DayColumn({
+    required this.title,
+    required this.label,
+    required this.items,
+    required this.empty,
+    this.now,
+  });
+  final String title, label, empty;
+  final List<Schedule> items;
+
+  /// Set for today: started items read "진행 중".
+  final DateTime? now;
+
+  static String _clock(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+  String _time(Schedule s) {
+    if (s.isAllDay) return '종일';
+    if (now != null && !s.startTime.isAfter(now!)) {
+      return '진행 중 · ~${_clock(s.effectiveEndTime)}';
+    }
+    return '${_clock(s.startTime)}–${_clock(s.effectiveEndTime)}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tone = _Tone.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final fit = math.max(1, ((box.maxHeight - 22) / 32).floor());
+        final shown = items.length > fit ? math.max(1, fit - 1) : fit;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: now != null ? tone.red : tone.label,
+                    ),
+                  ),
+                  TextSpan(
+                    text: ' $label',
+                    style: TextStyle(fontSize: 11, color: tone.secondary),
+                  ),
+                ],
+              ),
+              maxLines: 1,
+            ),
+            const SizedBox(height: 6),
+            if (items.isEmpty)
+              Text(empty, style: TextStyle(fontSize: 12, color: tone.secondary))
+            else ...[
+              for (final s in items.take(shown))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 3,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: s.color,
+                          borderRadius: BorderRadius.circular(1.5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              s.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              _time(s),
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: tone.secondary,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (items.length > shown)
+                Text(
+                  '+${items.length - shown}개 더',
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w500,
+                    color: tone.secondary,
+                  ),
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }

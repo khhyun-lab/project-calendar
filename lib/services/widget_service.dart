@@ -168,9 +168,9 @@ class WidgetService {
               child: SizedBox(
                 width: 360,
                 height: 170,
-                child: MonthWidgetView(
+                child: TwoDayWidgetView(
                   dark: false,
-                  targetMonth: now,
+                  now: now,
                   schedules: allSchedules,
                   width: 360,
                   height: 170,

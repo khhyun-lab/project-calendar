@@ -2,30 +2,48 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:today_schedule/main.dart';
+import 'package:today_schedule/models/schedule.dart';
 import 'package:today_schedule/widgets/app_glass.dart';
 import 'package:today_schedule/widgets/home_widget_views.dart';
 
 void main() {
-  for (final sample in [
-    (DateTime(2037, 2), const Size(338, 158)),
-    (DateTime(2030, 2), const Size(360, 170)),
-    (DateTime(2030, 6), const Size(338, 158)),
+  for (final size in [
+    const Size(338, 158),
+    const Size(360, 170),
+    const Size(292, 141),
   ]) {
-    testWidgets('medium widget aligns seven columns for ${sample.$1}', (
+    testWidgets('medium widget lists today and tomorrow at $size', (
       tester,
     ) async {
-      final month = sample.$1;
-      final size = sample.$2;
+      final now = DateTime(2030, 6, 3, 11, 40);
+      Schedule at(String id, String title, double from, double to) => Schedule(
+        id: id,
+        title: title,
+        startTime: DateTime(
+          2030,
+          6,
+          3,
+        ).add(Duration(minutes: (from * 60).round())),
+        endTime: DateTime(2030, 6, 3).add(Duration(minutes: (to * 60).round())),
+      );
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Center(
               child: AppBackdrop(
-                child: MonthWidgetView(
-                  targetMonth: month,
-                  schedules: const [],
+                child: TwoDayWidgetView(
+                  now: now,
                   width: size.width,
                   height: size.height,
+                  schedules: [
+                    at('done', '치과', 10, 11),
+                    at('now', '근무', 9, 18),
+                    at('lunch', '점심', 12.5, 13.5),
+                    at('call', '통화', 15, 15.5),
+                    at('late', '택시', 23, 23.5),
+                    at('t1', '주간 근무', 31, 39),
+                    at('t2', '헬스', 40, 41),
+                  ],
                 ),
               ),
             ),
@@ -33,19 +51,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final last = DateTime(month.year, month.month + 1, 0).day;
-      expect(find.text('$last'), findsOneWidget);
-      final firstFullSunday =
-          8 - DateTime(month.year, month.month, 1).weekday % 7;
-      final rowY = tester.getCenter(find.text('$firstFullSunday')).dy;
-      for (var column = 0; column < 7; column++) {
-        final day = tester.getCenter(find.text('${firstFullSunday + column}'));
-        final heading = tester.getCenter(
-          find.text(['일', '월', '화', '수', '목', '금', '토'][column]),
-        );
-        expect(day.dx, closeTo(heading.dx, 0.1));
-        expect(day.dy, closeTo(rowY, 0.1));
-      }
+      expect(find.text('오늘 3일 (월)'), findsOneWidget);
+      expect(find.text('내일 4일 (화)'), findsOneWidget);
+      expect(find.text('치과'), findsNothing); // already over
+      expect(find.text('근무'), findsOneWidget);
+      expect(find.text('진행 중 · ~18:00'), findsOneWidget);
+      // Four left today; what does not fit is counted, not cut off.
+      expect(find.textContaining('개 더'), findsOneWidget);
+      expect(find.text('주간 근무'), findsOneWidget);
+      expect(find.text('07:00–15:00'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

@@ -101,6 +101,27 @@ struct WidgetSnapshotBuilder {
                 endMinutes: minutes(Date(timeIntervalSince1970: event.endEpoch)),
                 color: event.color, isShift: event.isShift)
         }
+        // Tomorrow: what starts then, plus all-day items covering it. A night
+        // shift that began today is already in today's list.
+        let dayAfter = calendar.date(byAdding: .day, value: 1, to: nextDay)!
+        let tomorrowStart = nextDay.timeIntervalSince1970, tomorrowEnd = dayAfter.timeIntervalSince1970
+        let tomorrow = valid.filter {
+            ($0.startEpoch >= tomorrowStart && $0.startEpoch < tomorrowEnd)
+                || ($0.startEpoch <= tomorrowStart && $0.endEpoch >= tomorrowEnd)
+        }.sorted { $0.startEpoch == $1.startEpoch ? $0.id < $1.id : $0.startEpoch < $1.startEpoch }
+            .map { event in
+                ScheduleItem(scheduleId: event.id, displayText: event.displayText, title: event.title,
+                    start: clock(Date(timeIntervalSince1970: event.startEpoch)),
+                    end: clock(Date(timeIntervalSince1970: event.endEpoch)),
+                    startMinutes: event.startEpoch <= tomorrowStart ? 0 : Int((event.startEpoch - tomorrowStart) / 60),
+                    endMinutes: event.endEpoch >= tomorrowEnd ? 1440 : Int((event.endEpoch - tomorrowStart) / 60),
+                    color: event.color, isShift: event.isShift)
+            }
+        let short = DateFormatter()
+        short.calendar = calendar
+        short.timeZone = calendar.timeZone
+        short.locale = Locale(identifier: "ko_KR")
+        short.dateFormat = "d일 (E)"
         let year = calendar.component(.year, from: date)
         let month = calendar.component(.month, from: date)
         let count = calendar.range(of: .day, in: .month, for: date)!.count
@@ -121,6 +142,8 @@ struct WidgetSnapshotBuilder {
         return SimpleEntry(date: date, dateText: formatter.string(from: date),
             currentTimeText: clock(date), currentTimeMinutes: minutes(date),
             scheduleCount: schedules.count, schedules: schedules,
+            tomorrow: tomorrow, todayLabel: short.string(from: day),
+            tomorrowLabel: short.string(from: nextDay),
             monthData: MonthCalendarData(year: year, month: month, daysInMonth: count,
                 firstWeekday: calendar.component(.weekday, from: first) - 1,
                 todayDay: calendar.component(.day, from: date),
@@ -132,7 +155,7 @@ struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> SimpleEntry {
         let cal = Calendar.current
         let day = cal.startOfDay(for: Date())
-        let events = [("진료", 9, 12, 0xFF247C83), ("오후 근무", 14, 18, 0xFF5383CF)].enumerated().map { index, item in
+        let events = [("진료", 9, 12, 0xFF247C83), ("오후 근무", 14, 18, 0xFF5383CF), ("주간 근무", 33, 42, 0xFF5383CF)].enumerated().map { index, item in
             StoredWidgetEvent(id: "sample-\(index)", title: item.0, displayText: item.0,
                 startEpoch: cal.date(byAdding: .hour, value: item.1, to: day)!.timeIntervalSince1970,
                 endEpoch: cal.date(byAdding: .hour, value: item.2, to: day)!.timeIntervalSince1970,
@@ -181,6 +204,9 @@ struct SimpleEntry: TimelineEntry {
     let currentTimeMinutes: Int
     let scheduleCount: Int
     let schedules: [ScheduleItem]
+    let tomorrow: [ScheduleItem]
+    let todayLabel: String
+    let tomorrowLabel: String
     let monthData: MonthCalendarData
 }
 
@@ -227,112 +253,96 @@ struct TodayScheduleWidgetEntryView : View {
             } else {
             switch family {
             case .systemMedium:
-                // 4x2 캘린더: Apple Liquid Glass 네이티브 뷰
-                NativeMediumCalendarView(entry: entry)
+                // 4x2: 오늘과 내일 할 일
+                NativeTwoDayView(entry: entry)
 
             case .systemLarge:
                 NativeLargeCircularDialView(entry: entry)
 
             default:
-                NativeMediumCalendarView(entry: entry)
+                NativeTwoDayView(entry: entry)
             }
             }
         }
         // The month widget opens the calendar tab; the day widgets open 하루.
-        .widgetURL(URL(string: family == .systemMedium ? "aios://calendar" : "aios://day"))
+        // Every size is about the day now, so all open 하루.
+        .widgetURL(URL(string: "aios://day"))
     }
 }
 
 // =============================================================================
-// 1. 4x2 네이티브 캘린더 뷰 (Apple Liquid Glass)
+// 1. 4x2: 오늘 | 내일
 // =============================================================================
-struct NativeMediumCalendarView: View {
-    let entry: Provider.Entry
+struct NativeTwoDayView: View {
+    let entry: SimpleEntry
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            NativeDayColumn(title: "오늘", label: entry.todayLabel,
+                items: entry.remainingSchedules,
+                empty: entry.scheduleCount == 0 ? "일정 없음" : "남은 일정 없음",
+                now: entry.currentTimeMinutes)
+            Rectangle().fill(.primary.opacity(0.12)).frame(width: 0.5)
+            NativeDayColumn(title: "내일", label: entry.tomorrowLabel,
+                items: entry.tomorrow, empty: "일정 없음", now: nil)
+        }
+        .padding(14)
+    }
+}
+
+struct NativeDayColumn: View {
+    let title: String
+    let label: String
+    let items: [ScheduleItem]
+    let empty: String
+    /// Minutes into today for the today column; nil for tomorrow.
+    let now: Int?
     @Environment(\.widgetRenderingMode) private var renderingMode
 
-    private var weekCount: Int {
-        (entry.monthData.firstWeekday + entry.monthData.daysInMonth + 6) / 7
-    }
-
-    private func dayColor(_ column: Int) -> Color {
-        if renderingMode == .accented { return .primary }
-        return column == 0 ? .red : (column == 6 ? .blue : .primary)
+    private func time(_ item: ScheduleItem) -> String {
+        if item.startMinutes == 0 && item.endMinutes == 1440 && item.start == item.end { return "종일" }
+        let range = "\(item.start ?? "")–\(item.end ?? "")"
+        if let now, (item.startMinutes ?? 0) <= now { return "진행 중 · ~\(item.end ?? "")" }
+        return range
     }
 
     var body: some View {
         GeometryReader { geometry in
-            let summaryWidth = min(76.0, geometry.size.width * 0.25)
-            let gridWidth = max(0, geometry.size.width - summaryWidth - 16)
-            let cellWidth = gridWidth / 7
-            let rowHeight = max(0, (geometry.size.height - 20) / CGFloat(weekCount))
-            let numberSize: CGFloat = min(20, max(12, rowHeight - 4))
-
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(entry.monthData.month)월")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(renderingMode == .accented ? Color.primary : Color.red)
+            let fit = max(1, Int((geometry.size.height - 22) / 32))
+            let shown = items.count > fit ? max(1, fit - 1) : fit
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(title).font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(now != nil && renderingMode != .accented ? Color.red : Color.primary)
                         .widgetAccentable()
-                    Text("\(entry.monthData.todayDay)")
-                        .font(.system(size: 38, weight: .regular))
-                        .monospacedDigit()
-                        .minimumScaleFactor(0.8)
-                    Text(entry.dateText)
-                        .font(.system(size: 10, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Spacer(minLength: 2)
-                    Text(entry.scheduleCount == 0 ? "오늘 일정 없음" : "일정 \(entry.scheduleCount)개")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                    Text(label).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                .frame(width: summaryWidth, height: geometry.size.height, alignment: .topLeading)
-
-                VStack(spacing: 4) {
-                    HStack(spacing: 0) {
-                        ForEach(0..<7) { column in
-                            Text(["일", "월", "화", "수", "목", "금", "토"][column])
-                                .font(.system(size: 9, weight: .medium))
-                                .foregroundStyle(dayColor(column).opacity(0.65))
-                                .frame(width: cellWidth, height: 16)
-                        }
-                    }
-                    VStack(spacing: 0) {
-                        ForEach(0..<weekCount, id: \.self) { row in
-                            HStack(spacing: 0) {
-                                ForEach(0..<7) { column in
-                                    let day = row * 7 + column - entry.monthData.firstWeekday + 1
-                                    let valid = day > 0 && day <= entry.monthData.daysInMonth
-                                    let today = day == entry.monthData.todayDay
-                                    VStack(spacing: 1) {
-                                        Text(valid ? "\(day)" : "")
-                                            .font(.system(size: 10, weight: today ? .semibold : .regular))
-                                            .monospacedDigit()
-                                            .foregroundStyle(today && renderingMode != .accented ? .white : dayColor(column))
-                                            .frame(width: numberSize, height: numberSize)
-                                            .background {
-                                                if valid && today {
-                                                    Circle().fill(renderingMode == .accented ? Color.primary.opacity(0.2) : Color.red)
-                                                }
-                                            }
-                                        Circle()
-                                            .fill(entry.monthData.shiftDays.contains(day) ? Color.orange : Color.blue)
-                                            .frame(width: 2, height: 2)
-                                            .opacity(valid && entry.monthData.scheduledDays.contains(day) ? 1 : 0)
-                                            .widgetAccentable()
-                                    }
-                                    .frame(width: cellWidth, height: rowHeight)
-                                }
+                .lineLimit(1)
+                if items.isEmpty {
+                    Text(empty).font(.system(size: 12)).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(items.prefix(shown))) { item in
+                        HStack(spacing: 6) {
+                            RoundedRectangle(cornerRadius: 1.5)
+                                .fill(Color(argb: item.color ?? 0xFF247C83))
+                                .frame(width: 3, height: 24)
+                                .widgetAccentable()
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(item.title ?? "일정").font(.system(size: 12, weight: .semibold))
+                                Text(time(item)).font(.system(size: 10)).monospacedDigit()
+                                    .foregroundStyle(.secondary)
                             }
+                            .lineLimit(1)
                         }
                     }
+                    if items.count > shown {
+                        Text("+\(items.count - shown)개 더").font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                .frame(width: gridWidth, height: geometry.size.height)
+                Spacer(minLength: 0)
             }
+            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
-        .padding(16)
     }
 }
 
@@ -591,7 +601,7 @@ struct TodayScheduleWidget: Widget {
                 }
         }
         .configurationDisplayName("AIOS")
-        .description("이번 달 달력과 오늘 일정")
+        .description("오늘·내일 일정과 하루 시간표")
         .supportedFamilies(families)
         .contentMarginsDisabled()
         .containerBackgroundRemovable(true)
