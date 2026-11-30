@@ -6,6 +6,10 @@ import 'package:today_schedule/models/payment_notification.dart';
 import 'package:today_schedule/screens/ledger_screen.dart';
 import 'package:today_schedule/stores/ledger_store.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:today_schedule/screens/settings_screen.dart';
+import 'package:today_schedule/stores/schedule_store.dart';
+
 import 'helpers/ledger_repository_fake.dart';
 
 void main() {
@@ -34,7 +38,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('결제 알림 가져오기'));
+      // Pending payments show as a banner instead of a toolbar button.
+      expect(
+        find.byKey(const ValueKey('ledger-payment-automation')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('ledger-inbox')));
       await tester.pumpAndSettle();
       expect(find.text('확인이 필요한 알림 1개'), findsOneWidget);
       await tester.tap(find.text('분석하고 확인'));
@@ -66,6 +75,7 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       final repository = FakeLedgerRepository();
+      SharedPreferences.setMockInitialValues({});
       final store = LedgerStore(repository);
       addTearDown(store.dispose);
       await store.refresh();
@@ -75,7 +85,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('결제 알림 가져오기'));
+      await tester.tap(find.byKey(const ValueKey('ledger-automation-tip')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.byKey(const ValueKey('payment-manual-expand')),
@@ -253,7 +263,16 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('3,400,000원'), findsOneWidget);
+      expect(find.text('수입 +3,500,000   지출 −100,000'), findsOneWidget);
+      final cell = find.byKey(ValueKey('ledger-day-${now.day}'));
+      expect(
+        find.descendant(of: cell, matching: find.text('+350만')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: cell, matching: find.text('−10만')),
+        findsOneWidget,
+      );
       expect(
         tester.getRect(find.text('+3,500,000원')).right,
         closeTo(tester.getRect(find.text('−100,000원')).right, 0.1),
@@ -268,6 +287,83 @@ void main() {
       await tester.tap(find.text('전체'));
       await tester.pumpAndSettle();
       expect(find.text('다음 달 내역'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'calendar day narrows the list, tip opens setup once, and settings lists automation',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      SharedPreferences.setMockInitialValues({});
+      final month = DateTime(DateTime.now().year, DateTime.now().month);
+      final store = LedgerStore(
+        FakeLedgerRepository([
+          LedgerEntry(
+            id: 'a',
+            kind: LedgerKind.expense,
+            amount: 4800,
+            title: '커피',
+            date: DateTime(month.year, month.month, 3, 9),
+            category: '카페',
+          ),
+          LedgerEntry(
+            id: 'b',
+            kind: LedgerKind.expense,
+            amount: 12000,
+            title: '점심',
+            date: DateTime(month.year, month.month, 5, 12),
+            category: '식비',
+          ),
+        ]),
+      );
+      addTearDown(store.dispose);
+      await store.refresh();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: LedgerScreen(store: store)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('일정별 지출'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('ledger-day-3')));
+      await tester.pumpAndSettle();
+      expect(find.text('커피'), findsOneWidget);
+      expect(find.text('점심'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('ledger-day-clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('점심'), findsOneWidget);
+
+      expect(
+        find.byKey(const ValueKey('ledger-automation-tip')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('ledger-automation-tip')));
+      await tester.pumpAndSettle();
+      expect(find.text('결제 자동 기록'), findsOneWidget);
+      await tester.tap(find.byTooltip('알림 가져오기 닫기'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('ledger-automation-tip')), findsNothing);
+      expect(
+        (await SharedPreferences.getInstance()).getBool(
+          'aios.ledger.automation_tip_seen.v1',
+        ),
+        isTrue,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SettingsScreen(store: ScheduleStore(), ledger: store),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('결제 자동 기록'));
+      await tester.pumpAndSettle();
+      expect(find.text('사용내역 캡처로 한꺼번에 넣기'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

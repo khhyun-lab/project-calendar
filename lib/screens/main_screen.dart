@@ -256,7 +256,10 @@ class _MainScreenState extends State<MainScreen> with WidgetsBindingObserver {
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => SettingsScreen(store: _scheduleStore),
+                  builder: (context) => SettingsScreen(
+                    store: _scheduleStore,
+                    ledger: _ledgerStore,
+                  ),
                 ),
               );
             },

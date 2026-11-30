@@ -5,6 +5,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../auth/auth_store.dart';
 import '../services/reminders.dart';
 import '../stores/appearance_store.dart';
+import '../stores/ledger_store.dart';
+import '../widgets/payment_notification_sheet.dart';
 import '../stores/schedule_store.dart';
 import '../theme/app_style.dart';
 import '../widgets/account_section.dart';
@@ -16,7 +18,15 @@ import 'widget_preview_screen.dart';
 class SettingsScreen extends StatelessWidget {
   final ScheduleStore store;
   final AuthStore? auth;
-  const SettingsScreen({super.key, required this.store, this.auth});
+
+  /// Present in the app; the 결제 자동 기록 row needs it.
+  final LedgerStore? ledger;
+  const SettingsScreen({
+    super.key,
+    required this.store,
+    this.auth,
+    this.ledger,
+  });
 
   static Future<String> _version() async {
     try {
@@ -301,6 +311,25 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ]),
+          if (ledger case final ledger?)
+            _section('가계부', [
+              _row(
+                icon: CupertinoIcons.bolt_fill,
+                color: const Color(0xFF34C759),
+                title: '결제 자동 기록',
+                trailing: ListenableBuilder(
+                  listenable: ledger,
+                  builder: (context, _) => ledger.inbox.isEmpty
+                      ? const SizedBox.shrink()
+                      : _value('확인 ${ledger.inbox.length}건'),
+                ),
+                onTap: () => PaymentNotificationSheet.show(
+                  context,
+                  ledger,
+                  schedules: store.schedules,
+                ),
+              ),
+            ]),
           ListenableBuilder(
             listenable: AppearanceStore.instance,
             builder: (context, _) => _section('화면', [

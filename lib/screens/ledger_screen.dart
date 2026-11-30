@@ -7,7 +7,9 @@ import '../widgets/app_glass.dart';
 import '../widgets/ledger_entry_sheet.dart';
 import '../widgets/payment_notification_sheet.dart';
 import '../stores/schedule_store.dart';
-import '../features/event_spending/event_spending_screen.dart';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../theme/app_style.dart';
 import '../auth/auth_store.dart';
 
@@ -29,13 +31,44 @@ class _LedgerScreenState extends State<LedgerScreen>
     with WidgetsBindingObserver {
   late DateTime _month;
   LedgerKind? _filter;
+
+  /// Tapping a calendar day narrows the list to it; tapping again shows the
+  /// whole month.
+  DateTime? _day;
+
+  /// Tells first-time users that card messages can be recorded on their own.
+  /// Hidden for good once opened or closed.
+  static const tipKey = 'aios.ledger.automation_tip_seen.v1';
+  bool _showTip = false;
+
   @override
   void initState() {
     super.initState();
     final now = DateTime.now();
     _month = DateTime(now.year, now.month);
     WidgetsBinding.instance.addObserver(this);
+    _loadTip();
   }
+
+  Future<void> _loadTip() async {
+    try {
+      final seen = (await SharedPreferences.getInstance()).getBool(tipKey);
+      if (mounted && seen != true) setState(() => _showTip = true);
+    } catch (_) {}
+  }
+
+  Future<void> _hideTip() async {
+    setState(() => _showTip = false);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(tipKey, true);
+    } catch (_) {}
+  }
+
+  void _openAutomation() => PaymentNotificationSheet.show(
+    context,
+    widget.store,
+    schedules: widget.schedules?.schedules ?? [],
+  );
 
   @override
   void didUpdateWidget(covariant LedgerScreen oldWidget) {
@@ -56,13 +89,15 @@ class _LedgerScreenState extends State<LedgerScreen>
     }
   }
 
-  void _move(int offset) =>
-      setState(() => _month = DateTime(_month.year, _month.month + offset));
+  void _move(int offset) => setState(() {
+    _month = DateTime(_month.year, _month.month + offset);
+    _day = null;
+  });
   Future<void> _edit([LedgerEntry? entry]) async {
     final now = DateTime.now();
-    final day = now.year == _month.year && now.month == _month.month
-        ? now
-        : _month;
+    final day =
+        _day ??
+        (now.year == _month.year && now.month == _month.month ? now : _month);
     await LedgerEntrySheet.show(
       context,
       store: widget.store,
@@ -84,28 +119,226 @@ class _LedgerScreenState extends State<LedgerScreen>
     _ => CupertinoIcons.square_grid_2x2,
   };
 
-  Widget _total(String label, int value, Color color) => Expanded(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
-        ),
-        const SizedBox(height: 6),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            LedgerEntry.money(value),
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w600,
-              color: color,
+  static String _plain(int value) =>
+      LedgerEntry.money(value).replaceAll('원', '');
+
+  /// Calendar cells are narrow: from 100,000 on, amounts read in 만 units
+  /// ("350만", "12.5만") instead of shrinking past legibility.
+  static String _cell(int value) {
+    if (value < 100000) return _plain(value);
+    final man = value / 10000;
+    final text = man >= 100 || man == man.roundToDouble()
+        ? _plain(man.round())
+        : man.toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+    return '$text만';
+  }
+
+  Widget _banner({
+    required Key key,
+    required IconData icon,
+    required String text,
+    required VoidCallback onTap,
+    String? action,
+    VoidCallback? onClose,
+  }) => Material(
+    color: AppColors.accentSoft,
+    borderRadius: BorderRadius.circular(AppRadius.card),
+    child: InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      onTap: onTap,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(14, 6, onClose == null ? 12 : 4, 6),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: AppColors.accent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  text,
+                  style: TextStyle(fontSize: 14, color: AppColors.label),
+                ),
+              ),
             ),
-          ),
+            if (action != null)
+              Text(
+                action,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.accent,
+                ),
+              )
+            else
+              Icon(
+                CupertinoIcons.chevron_right,
+                size: 15,
+                color: AppColors.accent,
+              ),
+            if (onClose != null)
+              IconButton(
+                key: const ValueKey('ledger-automation-tip-close'),
+                tooltip: '안내 닫기',
+                visualDensity: VisualDensity.compact,
+                onPressed: onClose,
+                icon: Icon(
+                  CupertinoIcons.xmark,
+                  size: 14,
+                  color: AppColors.secondaryLabel,
+                ),
+              ),
+          ],
         ),
-      ],
+      ),
+    ),
+  );
+
+  /// Month grid with each day's income (+) and spending (−).
+  Widget _calendar(List<LedgerEntry> month) {
+    final sums = <int, (int, int)>{};
+    for (final e in month) {
+      final (inc, exp) = sums[e.date.day] ?? (0, 0);
+      sums[e.date.day] = e.kind == LedgerKind.income
+          ? (inc + e.amount, exp)
+          : (inc, exp + e.amount);
+    }
+    final lead = DateTime(_month.year, _month.month, 1).weekday % 7;
+    final days = DateUtils.getDaysInMonth(_month.year, _month.month);
+    final today = DateUtils.dateOnly(DateTime.now());
+    final cells = lead + days;
+    final rows = (cells + 6) ~/ 7;
+    const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+    // Cells are narrow; past this size the amounts would not fit.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.2,
+      child: Column(
+        key: const ValueKey('ledger-calendar'),
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < 7; i++)
+                Expanded(
+                  child: Center(
+                    child: Text(
+                      weekdays[i],
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: i == 0
+                            ? AppColors.destructive
+                            : AppColors.secondaryLabel,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          for (var r = 0; r < rows; r++)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var c = 0; c < 7; c++)
+                    Expanded(
+                      child: Builder(
+                        builder: (context) {
+                          final day = r * 7 + c - lead + 1;
+                          if (day < 1 || day > days) {
+                            return const SizedBox(height: 54);
+                          }
+                          final date = DateTime(_month.year, _month.month, day);
+                          final (inc, exp) = sums[day] ?? (0, 0);
+                          final selected = _day == date;
+                          final isToday = date == today;
+                          return Padding(
+                            padding: const EdgeInsets.all(1.5),
+                            child: Material(
+                              color: selected
+                                  ? AppColors.accentSoft
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.small,
+                              ),
+                              child: InkWell(
+                                key: ValueKey('ledger-day-$day'),
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.small,
+                                ),
+                                onTap: () => setState(
+                                  () => _day = selected ? null : date,
+                                ),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 51,
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 2,
+                                      vertical: 3,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          '$day',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: isToday
+                                                ? FontWeight.w700
+                                                : FontWeight.w400,
+                                            color: isToday
+                                                ? AppColors.accent
+                                                : c == 0
+                                                ? AppColors.destructive
+                                                : AppColors.label,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        if (inc > 0)
+                                          _amount(
+                                            '+${_cell(inc)}',
+                                            AppColors.accent,
+                                          ),
+                                        if (exp > 0)
+                                          _amount(
+                                            '−${_cell(exp)}',
+                                            AppColors.destructive,
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  static Widget _amount(String text, Color color) => SizedBox(
+    height: 13,
+    width: double.infinity,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w600,
+          color: color,
+          letterSpacing: -0.3,
+        ),
+      ),
     ),
   );
 
@@ -118,7 +351,11 @@ class _LedgerScreenState extends State<LedgerScreen>
       final expense = store.total(_month, LedgerKind.expense);
       final all = store.forMonth(_month);
       final entries = all
-          .where((entry) => _filter == null || entry.kind == _filter)
+          .where(
+            (entry) =>
+                (_filter == null || entry.kind == _filter) &&
+                (_day == null || DateUtils.isSameDay(entry.date, _day)),
+          )
           .toList();
       final groups = <DateTime, List<LedgerEntry>>{};
       for (final entry in entries) {
@@ -143,30 +380,6 @@ class _LedgerScreenState extends State<LedgerScreen>
                     ),
                   ),
                 ),
-                Tooltip(
-                  message: '결제 알림 가져오기',
-                  child: FilledButton.tonalIcon(
-                    key: const ValueKey('ledger-payment-automation'),
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    onPressed: store.loading
-                        ? null
-                        : () => PaymentNotificationSheet.show(
-                            context,
-                            store,
-                            schedules: widget.schedules?.schedules ?? [],
-                          ),
-                    icon: Badge(
-                      isLabelVisible: store.inbox.isNotEmpty,
-                      label: Text('${store.inbox.length}'),
-                      child: const Icon(CupertinoIcons.bolt, size: 18),
-                    ),
-                    label: const Text('자동화', maxLines: 1, softWrap: false),
-                  ),
-                ),
-                const SizedBox(width: 8),
                 IconButton.filled(
                   key: const ValueKey('ledger-add'),
                   tooltip: '가계부 내역 추가',
@@ -182,10 +395,32 @@ class _LedgerScreenState extends State<LedgerScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 20),
+            if (store.inbox.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              _banner(
+                key: const ValueKey('ledger-inbox'),
+                icon: CupertinoIcons.exclamationmark_circle,
+                text: '확인이 필요한 결제 ${store.inbox.length}건',
+                onTap: _openAutomation,
+              ),
+            ] else if (_showTip) ...[
+              const SizedBox(height: 14),
+              _banner(
+                key: const ValueKey('ledger-automation-tip'),
+                icon: CupertinoIcons.bolt,
+                text: '카드 결제 문자·알림을 자동으로 기록할 수 있어요',
+                action: '설정하기',
+                onTap: () {
+                  _hideTip();
+                  _openAutomation();
+                },
+                onClose: _hideTip,
+              ),
+            ],
+            const SizedBox(height: 16),
             AppContentSurface(
               radius: 12,
-              padding: const EdgeInsets.all(22),
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -218,73 +453,39 @@ class _LedgerScreenState extends State<LedgerScreen>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 18),
-                  Text(
-                    '이번 달 수입 − 지출',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.secondaryLabel,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      LedgerEntry.money(income - expense),
-                      key: const ValueKey('ledger-balance'),
-                      style: TextStyle(
-                        fontSize: 33,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -1,
-                        color: AppColors.label,
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Text.rich(
+                      key: const ValueKey('ledger-totals'),
+                      textAlign: TextAlign.center,
+                      TextSpan(
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: AppColors.secondaryLabel,
+                        ),
+                        children: [
+                          const TextSpan(text: '수입 '),
+                          TextSpan(
+                            text: '+${_plain(income)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.accent,
+                            ),
+                          ),
+                          const TextSpan(text: '   지출 '),
+                          TextSpan(
+                            text: '−${_plain(expense)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.destructive,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 26),
-                  Divider(height: 1, color: AppColors.fill),
-                  const SizedBox(height: 20),
-                  Row(
-                    children: [
-                      _total('수입', income, AppColors.accent),
-                      const SizedBox(width: 20),
-                      _total('지출', expense, AppColors.destructive),
-                    ],
-                  ),
+                  _calendar(all),
                 ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            AppContentSurface(
-              padding: EdgeInsets.zero,
-              child: Material(
-                color: Colors.transparent,
-                child: ListTile(
-                  key: const ValueKey('event-spending-open'),
-                  leading: Icon(
-                    CupertinoIcons.calendar,
-                    color: AppColors.accent,
-                  ),
-                  title: const Text(
-                    '일정별 지출',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: const Text(
-                    '일정별로 쓴 돈',
-                    style: TextStyle(fontSize: 12),
-                  ),
-                  trailing: const Icon(CupertinoIcons.chevron_right, size: 16),
-                  onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => EventSpendingScreen(
-                        ledger: widget.store,
-                        schedules: widget.schedules,
-                        month: _month,
-                      ),
-                    ),
-                  ),
-                ),
               ),
             ),
             const SizedBox(height: 22),
@@ -315,13 +516,30 @@ class _LedgerScreenState extends State<LedgerScreen>
                   ),
                 ),
                 const SizedBox(width: 14),
-                Text(
-                  '${entries.length}건',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: AppColors.secondaryLabel,
+                if (_day case final day?)
+                  TextButton.icon(
+                    key: const ValueKey('ledger-day-clear'),
+                    onPressed: () => setState(() => _day = null),
+                    style: TextButton.styleFrom(
+                      textStyle: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontSize: 13, fontWeight: FontWeight.w600),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    iconAlignment: IconAlignment.end,
+                    icon: const Icon(
+                      CupertinoIcons.xmark_circle_fill,
+                      size: 15,
+                    ),
+                    label: Text('${day.month}월 ${day.day}일 ${entries.length}건'),
+                  )
+                else
+                  Text(
+                    '${entries.length}건',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.secondaryLabel,
+                    ),
                   ),
-                ),
               ],
             ),
             const SizedBox(height: 18),
@@ -351,13 +569,17 @@ class _LedgerScreenState extends State<LedgerScreen>
                 child: Column(
                   children: [
                     Text(
-                      all.isEmpty ? '이번 달 내역 없음' : '이 분류의 내역 없음',
+                      _day != null
+                          ? '${_day!.month}월 ${_day!.day}일 내역 없음'
+                          : all.isEmpty
+                          ? '이번 달 내역 없음'
+                          : '이 분류의 내역 없음',
                       style: TextStyle(
                         fontSize: 15,
                         color: AppColors.tertiaryLabel,
                       ),
                     ),
-                    if (all.isEmpty)
+                    if (all.isEmpty || _day != null)
                       TextButton(
                         onPressed: () => _edit(),
                         child: const Text('내역 추가'),

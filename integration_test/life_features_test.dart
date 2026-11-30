@@ -9,7 +9,6 @@ import 'package:sqflite/sqflite.dart';
 import 'package:today_schedule/features/shift_photo/shift_photo_screen.dart';
 import 'package:today_schedule/features/life_plan/life_plan.dart';
 import 'package:today_schedule/features/life_plan/life_plan_store.dart';
-import 'package:today_schedule/features/event_spending/event_spending_screen.dart';
 import 'package:today_schedule/models/schedule.dart';
 import 'package:today_schedule/models/shift_type.dart';
 import 'package:today_schedule/models/ledger_entry.dart';
@@ -178,7 +177,7 @@ void main() {
     },
   );
   testWidgets(
-    'legacy ledger migrates without data loss; linking survives reopening and appears in reports',
+    'legacy ledger migrates without data loss; linking survives reopening',
     (tester) async {
       final directory = await getTemporaryDirectory();
       final path =
@@ -241,19 +240,7 @@ void main() {
         final separate = LedgerDatabase(pathOverride: path);
         expect((await separate.readAll()).single.scheduleTitle, '주말 여행');
         // Both instances share sqflite's connection; the owning store closes it below.
-        await tester.pumpWidget(
-          app(
-            EventSpendingScreen(
-              ledger: ledger,
-              schedules: schedules,
-              month: now,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.text('주말 여행'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        await binding.takeScreenshot('event-spending-report');
       } finally {
         await tester.pumpWidget(const SizedBox());
         schedules.dispose();
