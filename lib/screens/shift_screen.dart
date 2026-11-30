@@ -488,33 +488,41 @@ class _ShiftScreenState extends State<ShiftScreen> {
   Color _ink(Color color) =>
       color.computeLuminance() > 0.45 ? const Color(0xFF17202A) : Colors.white;
 
+  /// Shift colors are picked to be told apart, not to fill a month; mixed
+  /// with the page color they read calmer.
+  static Color soft(Color color) => Color.lerp(
+    color,
+    AppColors.isDark ? const Color(0xFF1C1C1E) : Colors.white,
+    AppColors.isDark ? 0.42 : 0.38,
+  )!;
+
   Widget _dayCell(DateTime day, int column) {
     final shift = _getShiftForDay(day);
     final today = DateUtils.isSameDay(day, DateTime.now());
     final selected = _selectedDays.contains(day);
+    final radius = BorderRadius.circular(AppRadius.small);
+    final band = shift == null ? null : soft(shift.color);
     return InkWell(
       key: ValueKey('shift-day-${day.day}'),
-      borderRadius: BorderRadius.circular(AppRadius.small),
+      borderRadius: radius,
       onTap: () => _onDayTapped(day),
       child: Semantics(
         selected: selected,
         label: '${day.month}월 ${day.day}일',
         child: Container(
-          padding: const EdgeInsets.all(3),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
+            // The cell itself stays neutral; only the shift band is colored.
             color: selected
                 ? AppColors.accent.withValues(alpha: 0.24)
-                : shift?.color.withValues(alpha: 0.12) ??
-                      (today
-                          ? AppColors.accentSoft
-                          : AppColors.isDark
-                          ? AppColors.surface
-                          : Colors.white.withValues(alpha: 0.35)),
-            borderRadius: BorderRadius.circular(AppRadius.small),
+                : today
+                ? AppColors.accentSoft
+                : AppColors.isDark
+                ? AppColors.surface
+                : Colors.white.withValues(alpha: 0.35),
+            borderRadius: radius,
             border: Border.all(
-              color: selected || today
-                  ? AppColors.accent
-                  : shift?.color.withValues(alpha: 0.28) ?? AppColors.separator,
+              color: selected || today ? AppColors.accent : AppColors.separator,
               width: selected
                   ? 2
                   : today
@@ -522,65 +530,58 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   : 0.7,
             ),
           ),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final date = FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  '${day.day}',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: today ? FontWeight.w700 : FontWeight.w500,
-                    color: column == 0
-                        ? AppColors.destructive
-                        : column == 6
-                        ? AppColors.accent
-                        : AppColors.label,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '${day.day}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: today ? FontWeight.w700 : FontWeight.w500,
+                        color: column == 0
+                            ? AppColors.destructive
+                            : column == 6
+                            ? AppColors.accent
+                            : AppColors.label,
+                      ),
+                    ),
                   ),
                 ),
-              );
-              final badge = shift == null
-                  ? const SizedBox.shrink()
-                  : Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 2,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: shift.color,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          shift.title,
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: _ink(shift.color),
+              ),
+              // One line, edge to edge across the cell.
+              Expanded(
+                child: Center(
+                  child: shift == null
+                      ? null
+                      : Container(
+                          key: ValueKey('shift-band-${day.day}'),
+                          height: 18,
+                          color: band,
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          alignment: Alignment.center,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              shift.title,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: band!.computeLuminance() > 0.33
+                                    ? const Color(0xFF17202A)
+                                    : Colors.white,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    );
-              if (constraints.maxHeight < 40) {
-                return Row(
-                  children: [
-                    Expanded(child: date),
-                    if (shift != null) ...[
-                      const SizedBox(width: 2),
-                      Expanded(flex: 2, child: badge),
-                    ],
-                  ],
-                );
-              }
-              return Column(
-                children: [
-                  Flexible(child: date),
-                  Expanded(flex: 2, child: Center(child: badge)),
-                ],
-              );
-            },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -832,7 +833,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: type.color,
+                              color: soft(type.color),
                               shape: BoxShape.circle,
                             ),
                           ),
