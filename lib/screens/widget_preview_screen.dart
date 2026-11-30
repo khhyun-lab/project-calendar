@@ -95,33 +95,8 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                 minimumSize: const Size(0, 44),
               ),
               segments: [
-                const ButtonSegment(
-                  value: 0,
-                  label: Text(
-                    '오늘·내일',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const ButtonSegment(
-                  value: 1,
-                  label: Text(
-                    '원형 하루',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const ButtonSegment(
-                  value: 2,
-                  label: Text(
-                    '하루 + 일정',
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                for (final (i, label) in ['4×2', '4×4', '4×6'].indexed)
+                  ButtonSegment(value: i, label: Text(label, maxLines: 1)),
               ],
               selected: {_selectedTab},
               onSelectionChanged: (set) {
@@ -129,59 +104,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
               },
             ),
 
-            const SizedBox(height: 18),
-
-            // 2. 위젯 규격 안내 텍스트
-            Row(
-              children: [
-                const Icon(
-                  CupertinoIcons.square_grid_2x2,
-                  size: 18,
-                  color: Color(0xFF007AFF),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    _selectedTab == 0
-                        ? '4×2 · 이번 달'
-                        : (_selectedTab == 1
-                              ? '4×4 · 하루의 시간 배치와 가장 가까운 일정'
-                              : '4×6 · 원형 하루와 남은 일정'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 12),
-
-            if (_isIOS) ...[
-              if (_selectedTab == 2) ...[
-                const Text(
-                  '4×6 위젯은 iOS 27 이상에서 홈 화면에 추가할 수 있어요.',
-                  style: TextStyle(
-                    fontSize: 13,
-                    height: 1.5,
-                    color: Color(0xFF63636A),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
-              const Text(
-                '투명하게 표시하려면 홈 화면 길게 누르기 → 편집 → 사용자화 → 투명을 선택하세요. '
-                '일반 모드에서는 시스템 배경으로 표시돼요. 시각과 일정은 iOS의 갱신 주기에 따라 반영돼요. '
-                '미리보기와 실제 배경은 다를 수 있어요.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF63636A),
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 16),
-            ],
+            const SizedBox(height: 20),
             // 3. Widget layout preview
             Center(
               child: FittedBox(
@@ -249,14 +172,6 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                             ),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        '미리보기에서 볼 시각을 정해요.',
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: AppColors.secondaryLabel,
-                        ),
                       ),
                       const SizedBox(height: 12),
                       SwitchListTile(
