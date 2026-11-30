@@ -6,6 +6,7 @@ import 'package:home_widget/home_widget.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 
 import '../stores/schedule_store.dart';
+import '../stores/widget_settings_store.dart';
 import '../widgets/home_widget_views.dart';
 
 class WidgetService {
@@ -51,6 +52,12 @@ class WidgetService {
 
     try {
       if (!await initialize()) return false;
+      await WidgetSettingsStore.instance.load();
+      final settings = WidgetSettingsStore.instance.value;
+      await HomeWidget.saveWidgetData<String>(
+        'widget_config_v1',
+        jsonEncode(settings.toJson()),
+      );
 
       // Absolute instants let WidgetKit derive the correct day/month after midnight,
       // across month boundaries and timezone changes without reopening Flutter.
@@ -58,15 +65,16 @@ class WidgetService {
         'widget_events_v2',
         jsonEncode([
           for (final s in allSchedules)
-            {
-              'id': s.id,
-              'title': s.title,
-              'displayText': s.displayText,
-              'startEpoch': s.startTime.millisecondsSinceEpoch / 1000,
-              'endEpoch': s.effectiveEndTime.millisecondsSinceEpoch / 1000,
-              'color': s.color.toARGB32(),
-              'isShift': s.isShift,
-            },
+            if (settings.showShifts || !s.isShift)
+              {
+                'id': s.id,
+                'title': s.title,
+                'displayText': s.displayText,
+                'startEpoch': s.startTime.millisecondsSinceEpoch / 1000,
+                'endEpoch': s.effectiveEndTime.millisecondsSinceEpoch / 1000,
+                'color': s.color.toARGB32(),
+                'isShift': s.isShift,
+              },
         ]),
       );
 
@@ -156,97 +164,38 @@ class WidgetService {
         return await HomeWidget.updateWidget(iOSName: iOSWidgetKind) == true;
       }
 
-      // (4) 4x2 위젯 이미지 렌더링 & 저장 (안드로이드 및 이미지 폴백용)
-      final path4x2 = await HomeWidget.renderFlutterWidget(
-        GlassAccessibilityScope(
-          reduceMotion: false,
-          reduceTransparency: false,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Material(
-              color: const Color(0xFFEDF1F6),
-              child: SizedBox(
-                width: 360,
-                height: 170,
-                child: TwoDayWidgetView(
-                  dark: false,
-                  now: now,
-                  schedules: allSchedules,
-                  width: 360,
-                  height: 170,
+      // (4) Android images, one per size, drawn the way the user set them up.
+      for (final size in WidgetSize.values) {
+        final box = HomeWidgetView.dimensions(size);
+        final key =
+            'filename_widget_${const ['4x2', '4x4', '4x6'][size.index]}';
+        final path = await HomeWidget.renderFlutterWidget(
+          GlassAccessibilityScope(
+            reduceMotion: false,
+            reduceTransparency: false,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Material(
+                color: const Color(0xFFEDF1F6),
+                child: SizedBox.fromSize(
+                  size: box,
+                  child: HomeWidgetView(
+                    size: size,
+                    settings: settings,
+                    dark: false,
+                    now: now,
+                    schedules: allSchedules,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        key: 'filename_widget_4x2',
-        logicalSize: const Size(360, 170),
-      );
-      if (path4x2 != null) {
-        await HomeWidget.saveWidgetData<String>('filename_widget_4x2', path4x2);
-      }
-
-      // (5) 4x4 위젯 이미지 렌더링 & 저장
-      final path4x4 = await HomeWidget.renderFlutterWidget(
-        GlassAccessibilityScope(
-          reduceMotion: false,
-          reduceTransparency: false,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Material(
-              color: const Color(0xFFEDF1F6),
-              child: SizedBox(
-                width: 360,
-                height: 360,
-                child: DayCircularWidgetView(
-                  dark: false,
-                  targetDay: now,
-                  schedules: allSchedules,
-                  displayTime: customTime,
-                  width: 360,
-                  height: 360,
-                ),
-              ),
-            ),
-          ),
-        ),
-        key: 'filename_widget_4x4',
-        logicalSize: const Size(360, 360),
-      );
-      if (path4x4 != null) {
-        await HomeWidget.saveWidgetData<String>('filename_widget_4x4', path4x4);
-      }
-
-      // (6) 4x6 위젯 이미지 렌더링 & 저장
-      final path4x6 = await HomeWidget.renderFlutterWidget(
-        GlassAccessibilityScope(
-          reduceMotion: false,
-          reduceTransparency: false,
-          child: Directionality(
-            textDirection: TextDirection.ltr,
-            child: Material(
-              color: const Color(0xFFEDF1F6),
-              child: SizedBox(
-                width: 360,
-                height: 540,
-                child: CombinedWidgetView(
-                  dark: false,
-                  targetMonth: now,
-                  targetDay: now,
-                  schedules: allSchedules,
-                  displayTime: customTime,
-                  width: 360,
-                  height: 540,
-                ),
-              ),
-            ),
-          ),
-        ),
-        key: 'filename_widget_4x6',
-        logicalSize: const Size(360, 540),
-      );
-      if (path4x6 != null) {
-        await HomeWidget.saveWidgetData<String>('filename_widget_4x6', path4x6);
+          key: key,
+          logicalSize: box,
+        );
+        if (path != null) {
+          await HomeWidget.saveWidgetData<String>(key, path);
+        }
       }
 
       // 네이티브 위젯 갱신 트리거 (iOS / Android)

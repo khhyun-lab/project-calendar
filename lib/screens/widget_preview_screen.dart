@@ -1,43 +1,37 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:home_widget/home_widget.dart';
 
 import '../services/widget_service.dart';
 import '../stores/schedule_store.dart';
+import '../stores/widget_settings_store.dart';
 import '../theme/app_style.dart';
 import '../widgets/app_glass.dart';
 import '../widgets/home_widget_views.dart';
 
+/// Pick what each widget size shows. Changes reach the home screen at once.
 class WidgetPreviewScreen extends StatefulWidget {
   final ScheduleStore store;
+  final WidgetSettingsStore? settings;
 
-  const WidgetPreviewScreen({super.key, required this.store});
+  const WidgetPreviewScreen({super.key, required this.store, this.settings});
 
   @override
   State<WidgetPreviewScreen> createState() => _WidgetPreviewScreenState();
 }
 
 class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
-  static const _sizes = ['4×2', '4×4', '4×6'];
-  static const _androidProviders = [
-    WidgetService.androidWidgetProvider4x2,
-    WidgetService.androidWidgetProvider4x4,
-    WidgetService.androidWidgetProvider4x6,
-  ];
-
-  bool get _isIOS => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-
-  int _selectedTab = 0;
-  bool _adding = false;
+  late final _settings = widget.settings ?? WidgetSettingsStore.instance;
+  WidgetSize _size = WidgetSize.medium;
   Timer? _clock;
 
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_refresh);
+    _settings.addListener(_refresh);
+    _settings.load();
     _clock = Timer.periodic(const Duration(minutes: 1), (_) => _refresh());
   }
 
@@ -48,100 +42,80 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
   @override
   void dispose() {
     widget.store.removeListener(_refresh);
+    _settings.removeListener(_refresh);
     _clock?.cancel();
     super.dispose();
   }
 
-  Future<void> _addToHomeScreen() async {
-    // iOS has no API for an app to place a widget; show where to tap.
-    if (_isIOS) return _showIOSSteps();
-    setState(() => _adding = true);
-    var ok = false;
-    try {
-      if (await HomeWidget.isRequestPinWidgetSupported() == true) {
-        await WidgetService.syncAllWidgets(store: widget.store);
-        await HomeWidget.requestPinWidget(
-          androidName: _androidProviders[_selectedTab],
-        );
-        ok = true;
-      }
-    } catch (_) {}
-    if (!mounted) return;
-    setState(() => _adding = false);
-    if (!ok) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('홈 화면을 길게 눌러 위젯에서 AIOS를 추가해 주세요')),
-      );
-    }
+  Future<void> _apply(WidgetSettings next) async {
+    await _settings.save(next);
+    unawaited(
+      WidgetService.syncAllWidgets(store: widget.store)
+          .catchError((Object _) => false),
+    );
   }
 
-  Future<void> _showIOSSteps() => showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    backgroundColor: AppColors.surface,
-    builder: (context) => SafeArea(
+  Widget _group(String title, List<Widget> rows) => Padding(
+    padding: const EdgeInsets.only(bottom: 24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 16, bottom: 6),
+          child: Text(
+            title,
+            style: TextStyle(fontSize: 13, color: AppColors.secondaryLabel),
+          ),
+        ),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              children: [
+                for (final (i, row) in rows.indexed) ...[
+                  if (i > 0)
+                    Divider(
+                      height: 0.5,
+                      thickness: 0.5,
+                      indent: 16,
+                      color: AppColors.separator,
+                    ),
+                  row,
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _option({
+    Key? key,
+    required String title,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) => InkWell(
+    key: key,
+    onTap: onTap,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
           children: [
-            Text(
-              '${_sizes[_selectedTab]} 위젯 추가',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: AppColors.label,
+            Expanded(
+              child: Text(
+                title,
+                style: TextStyle(fontSize: 16, color: AppColors.label),
               ),
             ),
-            const SizedBox(height: 16),
-            for (final (i, step) in [
-              '홈 화면 빈 곳을 길게 누르기',
-              '왼쪽 위 ‘편집’ → ‘위젯 추가’',
-              'AIOS 검색 → ${_sizes[_selectedTab]} 고르기',
-            ].indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 22,
-                      height: 22,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.accent,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Text(
-                        '${i + 1}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        step,
-                        style: TextStyle(fontSize: 15, color: AppColors.label),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 4),
-            FilledButton(
-              key: const ValueKey('widget-add-ok'),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: AppColors.accent,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(context),
-              child: const Text('확인'),
-            ),
+            ?trailing,
           ],
         ),
       ),
@@ -150,8 +124,8 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
-    final schedules = widget.store.schedules;
+    final s = _settings.value;
+    final current = s.layout(_size);
 
     return AppBackdrop(
       child: Scaffold(
@@ -164,7 +138,7 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
         body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
           children: [
-            SegmentedButton<int>(
+            SegmentedButton<WidgetSize>(
               showSelectedIcon: false,
               expandedInsets: EdgeInsets.zero,
               style: SegmentedButton.styleFrom(
@@ -172,13 +146,14 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                 minimumSize: const Size(0, 44),
               ),
               segments: [
-                for (final (i, label) in _sizes.indexed)
-                  ButtonSegment(value: i, label: Text(label, maxLines: 1)),
+                for (final size in WidgetSize.values)
+                  ButtonSegment(
+                    value: size,
+                    label: Text(size.label, maxLines: 1),
+                  ),
               ],
-              selected: {_selectedTab},
-              onSelectionChanged: (set) {
-                setState(() => _selectedTab = set.first);
-              },
+              selected: {_size},
+              onSelectionChanged: (set) => setState(() => _size = set.first),
             ),
             const SizedBox(height: 20),
             Center(
@@ -195,53 +170,52 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
                       ),
                     ],
                   ),
-                  child: switch (_selectedTab) {
-                    0 => TwoDayWidgetView(now: now, schedules: schedules),
-                    1 => DayCircularWidgetView(
-                      targetDay: now,
-                      schedules: schedules,
-                      displayTime: TimeOfDay.fromDateTime(now),
-                    ),
-                    _ => CombinedWidgetView(
-                      targetMonth: now,
-                      targetDay: now,
-                      schedules: schedules,
-                      displayTime: TimeOfDay.fromDateTime(now),
-                    ),
-                  },
+                  child: HomeWidgetView(
+                    key: const ValueKey('widget-preview'),
+                    size: _size,
+                    settings: s,
+                    now: DateTime.now(),
+                    schedules: widget.store.schedules,
+                  ),
                 ),
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                key: const ValueKey('widget-add'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+            _group('${_size.label} 표시', [
+              for (final layout in _size.layouts)
+                _option(
+                  key: ValueKey('widget-layout-${layout.name}'),
+                  title: layout.label,
+                  trailing: layout == current
+                      ? Icon(
+                          CupertinoIcons.checkmark_alt,
+                          size: 20,
+                          color: AppColors.accent,
+                        )
+                      : null,
+                  onTap: layout == current
+                      ? null
+                      : () => _apply(s.copyWith(size: _size, layout: layout)),
                 ),
-                icon: _adding
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Icon(CupertinoIcons.add),
-                label: const Text(
-                  '홈 화면에 추가',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ]),
+            _group('모든 위젯', [
+              _option(
+                title: '끝난 일정 숨기기',
+                trailing: CupertinoSwitch(
+                  key: const ValueKey('widget-hide-finished'),
+                  value: s.hideFinished,
+                  onChanged: (on) => _apply(s.copyWith(hideFinished: on)),
                 ),
-                onPressed: _adding ? null : _addToHomeScreen,
               ),
-            ),
+              _option(
+                title: '근무 표시',
+                trailing: CupertinoSwitch(
+                  key: const ValueKey('widget-show-shifts'),
+                  value: s.showShifts,
+                  onChanged: (on) => _apply(s.copyWith(showShifts: on)),
+                ),
+              ),
+            ]),
           ],
         ),
       ),

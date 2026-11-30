@@ -7,6 +7,7 @@ import 'day_widget_data.dart';
 import 'schedule_dial_layout.dart';
 
 import '../models/schedule.dart';
+import '../stores/widget_settings_store.dart';
 import '../theme/app_style.dart';
 
 /// Text colors for widget previews. The iPhone widget itself is native and
@@ -60,7 +61,11 @@ class TwoDayWidgetView extends StatelessWidget {
     this.width = 360,
     this.height = 170,
     this.glass = true,
+    this.hideFinished = true,
   });
+
+  /// Off: today keeps finished items, dimmed.
+  final bool hideFinished;
 
   @override
   Widget build(BuildContext context) {
@@ -78,7 +83,9 @@ class TwoDayWidgetView extends StatelessWidget {
         )
         .toList();
     final today =
-        todayAll.where((s) => s.effectiveEndTime.isAfter(now)).toList()
+        todayAll
+            .where((s) => !hideFinished || s.effectiveEndTime.isAfter(now))
+            .toList()
           ..sort(order);
     // What starts tomorrow, plus all-day items covering it.
     final tomorrow =
@@ -140,9 +147,13 @@ class _DayColumn extends StatelessWidget {
     required this.items,
     required this.empty,
     this.now,
+    this.columns = 1,
   });
   final String title, label, empty;
   final List<Schedule> items;
+
+  /// Wide spaces split the list into two columns.
+  final int columns;
 
   /// Set for today: started items read "진행 중".
   final DateTime? now;
@@ -152,11 +163,58 @@ class _DayColumn extends StatelessWidget {
 
   String _time(Schedule s) {
     if (s.isAllDay) return '종일';
-    if (now != null && !s.startTime.isAfter(now!)) {
+    if (now != null &&
+        !s.startTime.isAfter(now!) &&
+        s.effectiveEndTime.isAfter(now!)) {
       return '진행 중 · ~${_clock(s.effectiveEndTime)}';
     }
     return '${_clock(s.startTime)}–${_clock(s.effectiveEndTime)}';
   }
+
+  Widget _row(Schedule s, _Tone tone) => Padding(
+    padding: const EdgeInsets.only(bottom: 6),
+    child: Opacity(
+      opacity: now != null && !s.effectiveEndTime.isAfter(now!) ? 0.45 : 1,
+      child: Row(
+        children: [
+          Container(
+            width: 3,
+            height: 24,
+            decoration: BoxDecoration(
+              color: s.color,
+              borderRadius: BorderRadius.circular(1.5),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  s.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  _time(s),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: tone.secondary,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -164,7 +222,17 @@ class _DayColumn extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final fit = math.max(1, ((box.maxHeight - 22) / 32).floor());
-        final shown = items.length > fit ? math.max(1, fit - 1) : fit;
+        final capacity = fit * columns;
+        final shown = items.length > capacity
+            ? math.max(1, capacity - 1)
+            : capacity;
+        final visible = items.take(shown).toList();
+        final more = items.length - visible.length;
+        // One column while it fits; then balanced, so 4 items read 2 + 2.
+        final slots = visible.length + (more > 0 ? 1 : 0);
+        final perColumn = slots <= fit
+            ? fit
+            : math.max(1, (slots + columns - 1) ~/ columns);
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -190,61 +258,34 @@ class _DayColumn extends StatelessWidget {
             const SizedBox(height: 6),
             if (items.isEmpty)
               Text(empty, style: TextStyle(fontSize: 12, color: tone.secondary))
-            else ...[
-              for (final s in items.take(shown))
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 3,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: s.color,
-                          borderRadius: BorderRadius.circular(1.5),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+            else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var c = 0; c < columns; c++) ...[
+                    if (c > 0) const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (final s
+                              in visible.skip(c * perColumn).take(perColumn))
+                            _row(s, tone),
+                          if (c == columns - 1 && more > 0)
                             Text(
-                              s.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              _time(s),
-                              maxLines: 1,
+                              '+$more개 더',
                               style: TextStyle(
                                 fontSize: 10,
+                                fontWeight: FontWeight.w500,
                                 color: tone.secondary,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
                               ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              if (items.length > shown)
-                Text(
-                  '+${items.length - shown}개 더',
-                  style: TextStyle(
-                    fontSize: 10,
-                    fontWeight: FontWeight.w500,
-                    color: tone.secondary,
-                  ),
-                ),
-            ],
+                    ),
+                  ],
+                ],
+              ),
           ],
         );
       },
@@ -565,7 +606,9 @@ class CombinedWidgetView extends StatelessWidget {
     this.displayTime,
     this.width = 360,
     this.height = 540,
+    this.hideFinished = true,
   });
+  final bool hideFinished;
   @override
   Widget build(BuildContext context) {
     final time = displayTime ?? TimeOfDay.now();
@@ -584,6 +627,7 @@ class CombinedWidgetView extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final limit = constraints.maxHeight < 500 ? 3 : 4;
+            final list = hideFinished ? data.remaining : data.visible;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -598,18 +642,18 @@ class CombinedWidgetView extends StatelessWidget {
                 Divider(height: 25, color: _Tone.of(context).divider),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        '남은 일정',
+                        hideFinished ? '남은 일정' : '오늘 일정',
                         style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                     ),
-                    if (data.remaining.length > limit)
+                    if (list.length > limit)
                       Text(
-                        '+${data.remaining.length - limit}개',
+                        '+${list.length - limit}개',
                         style: TextStyle(
                           fontSize: 11,
                           color: _Tone.of(context).secondary,
@@ -618,7 +662,7 @@ class CombinedWidgetView extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                if (data.remaining.isEmpty)
+                if (list.isEmpty)
                   SizedBox(
                     height: 58,
                     child: Align(
@@ -633,7 +677,7 @@ class CombinedWidgetView extends StatelessWidget {
                     ),
                   )
                 else
-                  for (final item in data.remaining.take(limit))
+                  for (final item in list.take(limit))
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: _WidgetAgendaRow(
@@ -647,5 +691,213 @@ class CombinedWidgetView extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Today only, one column.
+class TodayWidgetView extends StatelessWidget {
+  const TodayWidgetView({
+    super.key,
+    required this.now,
+    required this.schedules,
+    this.dark,
+    this.width = 360,
+    this.height = 170,
+    this.glass = true,
+    this.hideFinished = true,
+  });
+  final DateTime now;
+  final List<Schedule> schedules;
+  final bool? dark;
+  final double? width, height;
+  final bool glass, hideFinished;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = DayWidgetData(
+      day: now,
+      schedules: schedules,
+      time: TimeOfDay.fromDateTime(now),
+    );
+    return _toned(
+      dark ?? AppColors.isDark,
+      AppGlass(
+        enabled: glass,
+        width: width,
+        height: height,
+        radius: 24,
+        padding: const EdgeInsets.all(14),
+        child: _DayColumn(
+          title: '오늘',
+          label: _dayLabel(now),
+          items: hideFinished ? data.remaining : data.visible,
+          empty: data.visible.isEmpty ? '일정 없음' : '남은 일정 없음',
+          now: now,
+          columns: 2,
+        ),
+      ),
+    );
+  }
+}
+
+/// The day disk with today's list beside it.
+class DialListWidgetView extends StatelessWidget {
+  const DialListWidgetView({
+    super.key,
+    required this.now,
+    required this.schedules,
+    this.dark,
+    this.width = 360,
+    this.height = 170,
+    this.glass = true,
+    this.hideFinished = true,
+  });
+  final DateTime now;
+  final List<Schedule> schedules;
+  final bool? dark;
+  final double? width, height;
+  final bool glass, hideFinished;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = TimeOfDay.fromDateTime(now);
+    final data = DayWidgetData(day: now, schedules: schedules, time: time);
+    return _toned(
+      dark ?? AppColors.isDark,
+      AppGlass(
+        enabled: glass,
+        width: width,
+        height: height,
+        radius: 24,
+        padding: const EdgeInsets.all(14),
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final tall = box.maxHeight > 200;
+            final list = _DayColumn(
+              title: '오늘',
+              label: _dayLabel(now),
+              items: hideFinished ? data.remaining : data.visible,
+              empty: data.visible.isEmpty ? '일정 없음' : '남은 일정 없음',
+              now: now,
+              columns: tall ? 2 : 1,
+            );
+            final disk = WidgetDayDisk(
+              day: now,
+              time: time,
+              schedules: data.visible,
+            );
+            // Square: the disk on top, two rows of the list below.
+            if (tall) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: disk),
+                  const SizedBox(height: 8),
+                  SizedBox(height: 96, child: list),
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: math.min(box.maxHeight, box.maxWidth * 0.5),
+                  child: disk,
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: list),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+String _dayLabel(DateTime d) =>
+    '${d.day}일 (${const ['월', '화', '수', '목', '금', '토', '일'][d.weekday - 1]})';
+
+/// One widget as the user set it up in 설정 > 홈 화면 위젯.
+class HomeWidgetView extends StatelessWidget {
+  const HomeWidgetView({
+    super.key,
+    required this.size,
+    required this.settings,
+    required this.now,
+    required this.schedules,
+    this.dark,
+    this.glass = true,
+  });
+  final WidgetSize size;
+  final WidgetSettings settings;
+  final DateTime now;
+  final List<Schedule> schedules;
+  final bool? dark;
+  final bool glass;
+
+  static Size dimensions(WidgetSize size) => switch (size) {
+    WidgetSize.medium => const Size(360, 170),
+    WidgetSize.large => const Size(360, 360),
+    WidgetSize.extraLarge => const Size(360, 540),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final box = dimensions(size);
+    final w = box.width, h = box.height;
+    final items = settings.showShifts
+        ? schedules
+        : schedules.where((s) => !s.isShift).toList();
+    final hide = settings.hideFinished;
+    return switch (settings.layout(size)) {
+      WidgetLayout.twoDay => TwoDayWidgetView(
+        now: now,
+        schedules: items,
+        dark: dark,
+        width: w,
+        height: h,
+        glass: glass,
+        hideFinished: hide,
+      ),
+      WidgetLayout.today => TodayWidgetView(
+        now: now,
+        schedules: items,
+        dark: dark,
+        width: w,
+        height: h,
+        glass: glass,
+        hideFinished: hide,
+      ),
+      WidgetLayout.dial => DayCircularWidgetView(
+        targetDay: now,
+        schedules: items,
+        displayTime: TimeOfDay.fromDateTime(now),
+        dark: dark,
+        width: w,
+        height: h,
+        glass: glass,
+      ),
+      WidgetLayout.dialList when size == WidgetSize.extraLarge =>
+        CombinedWidgetView(
+          targetMonth: now,
+          targetDay: now,
+          schedules: items,
+          displayTime: TimeOfDay.fromDateTime(now),
+          dark: dark,
+          width: w,
+          height: h,
+          hideFinished: hide,
+        ),
+      WidgetLayout.dialList => DialListWidgetView(
+        now: now,
+        schedules: items,
+        dark: dark,
+        width: w,
+        height: h,
+        glass: glass,
+        hideFinished: hide,
+      ),
+    };
   }
 }

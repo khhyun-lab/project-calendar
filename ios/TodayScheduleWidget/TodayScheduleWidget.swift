@@ -59,6 +59,31 @@ extension Color {
     }
 }
 
+/// What each size shows, chosen in the app (설정 > 홈 화면 위젯).
+struct WidgetConfig: Decodable {
+    var medium = "twoDay"
+    var large = "dial"
+    var extraLarge = "dialList"
+    var hideFinished = true
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        medium = (try? c.decode(String.self, forKey: .medium)) ?? medium
+        large = (try? c.decode(String.self, forKey: .large)) ?? large
+        extraLarge = (try? c.decode(String.self, forKey: .extraLarge)) ?? extraLarge
+        hideFinished = (try? c.decode(Bool.self, forKey: .hideFinished)) ?? hideFinished
+    }
+    enum CodingKeys: String, CodingKey { case medium, large, extraLarge, hideFinished }
+
+    static func stored() -> WidgetConfig {
+        guard let text = UserDefaults(suiteName: "group.com.today_schedule")?.string(forKey: "widget_config_v1"),
+              let data = text.data(using: .utf8),
+              let config = try? JSONDecoder().decode(WidgetConfig.self, from: data) else { return WidgetConfig() }
+        return config
+    }
+}
+
 // MARK: - Timeline Provider
 
 // Persisted by Flutter using absolute timestamps; no cached "today" or clock.
@@ -74,6 +99,8 @@ struct StoredWidgetEvent: Decodable {
 
 struct WidgetSnapshotBuilder {
     var calendar = Calendar.current
+
+    var config = WidgetConfig()
 
     func entry(at date: Date, events: [StoredWidgetEvent]) -> SimpleEntry {
         let day = calendar.startOfDay(for: date)
@@ -139,7 +166,7 @@ struct WidgetSnapshotBuilder {
         formatter.timeZone = calendar.timeZone
         formatter.locale = Locale(identifier: "ko_KR")
         formatter.dateFormat = "M월 d일 EEEE"
-        return SimpleEntry(date: date, dateText: formatter.string(from: date),
+        return SimpleEntry(date: date, config: config, dateText: formatter.string(from: date),
             currentTimeText: clock(date), currentTimeMinutes: minutes(date),
             scheduleCount: schedules.count, schedules: schedules,
             tomorrow: tomorrow, todayLabel: short.string(from: day),
@@ -171,7 +198,7 @@ struct Provider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SimpleEntry) -> ()) {
-        completion(context.isPreview ? placeholder(in: context) : WidgetSnapshotBuilder().entry(at: Date(), events: storedEvents()))
+        completion(context.isPreview ? placeholder(in: context) : WidgetSnapshotBuilder(config: .stored()).entry(at: Date(), events: storedEvents()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SimpleEntry>) -> ()) {
@@ -191,7 +218,7 @@ struct Provider: TimelineProvider {
         }
         let nextDay = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))!
         if nextDay < end { instants.insert(nextDay) }
-        let builder = WidgetSnapshotBuilder()
+        let builder = WidgetSnapshotBuilder(config: .stored())
         let entries = instants.sorted().map { builder.entry(at: $0, events: events) }
         completion(Timeline(entries: entries, policy: .after(entries.last!.date)))
     }
@@ -199,6 +226,7 @@ struct Provider: TimelineProvider {
 
 struct SimpleEntry: TimelineEntry {
     let date: Date
+    let config: WidgetConfig
     let dateText: String
     let currentTimeText: String
     let currentTimeMinutes: Int
@@ -246,22 +274,20 @@ struct TodayScheduleWidgetEntryView : View {
     var entry: Provider.Entry
     @Environment(\.widgetFamily) var family
 
+    private var layout: String {
+        if #available(iOS 27.0, *), family == .systemExtraLargePortrait { return entry.config.extraLarge }
+        return family == .systemLarge ? entry.config.large : entry.config.medium
+    }
+
     var body: some View {
         Group {
-            if #available(iOS 27.0, *), family == .systemExtraLargePortrait {
-                NativeDayAgendaView(entry: entry)
-            } else {
-            switch family {
-            case .systemMedium:
-                // 4x2: 오늘과 내일 할 일
-                NativeTwoDayView(entry: entry)
-
-            case .systemLarge:
-                NativeLargeCircularDialView(entry: entry)
-
-            default:
-                NativeTwoDayView(entry: entry)
-            }
+            switch layout {
+            case "today": NativeTodayView(entry: entry)
+            case "dial" where family != .systemMedium: NativeLargeCircularDialView(entry: entry)
+            case "dialList" where family == .systemMedium || family == .systemLarge:
+                NativeDialListView(entry: entry)
+            case "dialList": NativeDayAgendaView(entry: entry)
+            default: NativeTwoDayView(entry: entry)
             }
         }
         // The month widget opens the calendar tab; the day widgets open 하루.
@@ -278,7 +304,7 @@ struct NativeTwoDayView: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             NativeDayColumn(title: "오늘", label: entry.todayLabel,
-                items: entry.remainingSchedules,
+                items: entry.todayItems,
                 empty: entry.scheduleCount == 0 ? "일정 없음" : "남은 일정 없음",
                 now: entry.currentTimeMinutes)
             Rectangle().fill(.primary.opacity(0.12)).frame(width: 0.5)
@@ -301,14 +327,38 @@ struct NativeDayColumn: View {
     private func time(_ item: ScheduleItem) -> String {
         if item.startMinutes == 0 && item.endMinutes == 1440 && item.start == item.end { return "종일" }
         let range = "\(item.start ?? "")–\(item.end ?? "")"
-        if let now, (item.startMinutes ?? 0) <= now { return "진행 중 · ~\(item.end ?? "")" }
+        if let now, (item.startMinutes ?? 0) <= now, (item.endMinutes ?? 0) > now { return "진행 중 · ~\(item.end ?? "")" }
         return range
+    }
+
+    /// Wide spaces split the list into two columns.
+    var columns = 1
+
+    private func row(_ item: ScheduleItem) -> some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 1.5)
+                .fill(Color(argb: item.color ?? 0xFF247C83))
+                .frame(width: 3, height: 24)
+                .widgetAccentable()
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title ?? "일정").font(.system(size: 12, weight: .semibold))
+                Text(time(item)).font(.system(size: 10)).monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .lineLimit(1)
+        }
+        .opacity(now.map { (item.endMinutes ?? 0) <= $0 ? 0.45 : 1 } ?? 1)
     }
 
     var body: some View {
         GeometryReader { geometry in
             let fit = max(1, Int((geometry.size.height - 22) / 32))
-            let shown = items.count > fit ? max(1, fit - 1) : fit
+            let capacity = fit * columns
+            let shown = items.count > capacity ? max(1, capacity - 1) : capacity
+            let visible = Array(items.prefix(shown))
+            // One column while it fits; then balanced, so 4 items read 2 + 2.
+            let slots = visible.count + (items.count > shown ? 1 : 0)
+            let perColumn = slots <= fit ? fit : max(1, (slots + columns - 1) / columns)
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(title).font(.system(size: 13, weight: .bold))
@@ -320,29 +370,61 @@ struct NativeDayColumn: View {
                 if items.isEmpty {
                     Text(empty).font(.system(size: 12)).foregroundStyle(.secondary)
                 } else {
-                    ForEach(Array(items.prefix(shown))) { item in
-                        HStack(spacing: 6) {
-                            RoundedRectangle(cornerRadius: 1.5)
-                                .fill(Color(argb: item.color ?? 0xFF247C83))
-                                .frame(width: 3, height: 24)
-                                .widgetAccentable()
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.title ?? "일정").font(.system(size: 12, weight: .semibold))
-                                Text(time(item)).font(.system(size: 10)).monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(0..<columns, id: \.self) { column in
+                            let part = Array(visible.dropFirst(column * perColumn).prefix(perColumn))
+                            VStack(alignment: .leading, spacing: 6) {
+                                ForEach(part) { item in row(item) }
+                                if column == columns - 1, items.count > shown {
+                                    Text("+\(items.count - shown)개 더").font(.system(size: 10, weight: .medium))
+                                        .foregroundStyle(.secondary)
+                                }
                             }
-                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
-                    }
-                    if items.count > shown {
-                        Text("+\(items.count - shown)개 더").font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
             }
             .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
         }
+    }
+}
+
+/// Today only, one column.
+struct NativeTodayView: View {
+    let entry: SimpleEntry
+    var body: some View {
+        NativeDayColumn(title: "오늘", label: entry.todayLabel, items: entry.todayItems,
+            empty: entry.scheduleCount == 0 ? "일정 없음" : "남은 일정 없음",
+            now: entry.currentTimeMinutes, columns: 2)
+            .padding(14)
+    }
+}
+
+/// The day disk with today's list beside it.
+struct NativeDialListView: View {
+    let entry: SimpleEntry
+    var body: some View {
+        GeometryReader { geometry in
+            let list = NativeDayColumn(title: "오늘", label: entry.todayLabel, items: entry.todayItems,
+                empty: entry.scheduleCount == 0 ? "일정 없음" : "남은 일정 없음",
+                now: entry.currentTimeMinutes, columns: geometry.size.height > 200 ? 2 : 1)
+            if geometry.size.height > 200 {
+                // Square: the disk on top, two rows of the list below.
+                VStack(spacing: 8) {
+                    NativeDayDisk(entry: entry, inset: 34).frame(maxHeight: .infinity)
+                    list.frame(height: 96)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    NativeDayDisk(entry: entry, inset: 26)
+                        .frame(width: min(geometry.size.height, geometry.size.width * 0.5))
+                    list
+                }
+            }
+        }
+        .padding(14)
     }
 }
 
@@ -358,6 +440,10 @@ struct DialSegment: Identifiable {
 }
 
 extension SimpleEntry {
+    /// Today's list as the user set it: what is left, or the whole day.
+    var todayItems: [ScheduleItem] {
+        config.hideFinished ? schedules.filter { ($0.endMinutes ?? 0) > currentTimeMinutes } : schedules
+    }
     var remainingSchedules: [ScheduleItem] {
         schedules.filter { ($0.endMinutes ?? 0) > currentTimeMinutes }
             .sorted {
@@ -441,10 +527,12 @@ struct DaySectorShape: Shape {
 
 struct NativeDayDisk: View {
     let entry: SimpleEntry
+    /// Room around the disk for the hour labels.
+    var inset: CGFloat = 40
     @Environment(\.widgetRenderingMode) private var renderingMode
     var body: some View {
         GeometryReader { geometry in
-            let side = max(0, min(geometry.size.width, geometry.size.height) - 40)
+            let side = max(0, min(geometry.size.width, geometry.size.height) - inset)
             let radius = side / 2
             ZStack {
                 Circle().fill(.primary.opacity(0.045)).frame(width: side, height: side)
@@ -519,7 +607,7 @@ struct NativeAgendaRow: View {
                     .font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
             }
             Spacer(minLength: 4)
-            if (item.startMinutes ?? 0) <= now {
+            if (item.startMinutes ?? 0) <= now, (item.endMinutes ?? 0) > now {
                 Text("진행 중").font(.system(size: 10, weight: .medium)).foregroundStyle(.secondary)
             }
         }
@@ -548,7 +636,8 @@ struct NativeDayAgendaView: View {
     var body: some View {
         GeometryReader { geometry in
             let rowLimit = geometry.size.height < 500 ? 3 : 4
-            let items = Array(entry.remainingSchedules.prefix(rowLimit))
+            let list = entry.config.hideFinished ? entry.remainingSchedules : entry.schedules
+            let items = Array(list.prefix(rowLimit))
             VStack(alignment: .leading, spacing: 12) {
                 NativeDayHeader(entry: entry)
                 NativeDayDisk(entry: entry)
@@ -556,10 +645,10 @@ struct NativeDayAgendaView: View {
                     .layoutPriority(-1)
                 Divider().opacity(0.3)
                 HStack {
-                    Text("남은 일정").font(.system(size: 13, weight: .semibold))
+                    Text(entry.config.hideFinished ? "남은 일정" : "오늘 일정").font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    if entry.remainingSchedules.count > rowLimit {
-                        Text("+\(entry.remainingSchedules.count - rowLimit)개")
+                    if list.count > rowLimit {
+                        Text("+\(list.count - rowLimit)개")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
