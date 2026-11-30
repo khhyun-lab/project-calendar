@@ -169,6 +169,7 @@ class WidgetService {
                 width: 360,
                 height: 170,
                 child: MonthWidgetView(
+                  dark: false,
                   targetMonth: now,
                   schedules: allSchedules,
                   width: 360,
@@ -198,6 +199,7 @@ class WidgetService {
                 width: 360,
                 height: 360,
                 child: DayCircularWidgetView(
+                  dark: false,
                   targetDay: now,
                   schedules: allSchedules,
                   displayTime: customTime,
@@ -228,6 +230,7 @@ class WidgetService {
                 width: 360,
                 height: 540,
                 child: CombinedWidgetView(
+                  dark: false,
                   targetMonth: now,
                   targetDay: now,
                   schedules: allSchedules,
