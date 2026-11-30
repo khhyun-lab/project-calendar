@@ -349,6 +349,24 @@ class DialGeometry {
       }
       laneOf[item.$1] = lane;
     }
+    // Events that overlap, directly or through each other, share one set of
+    // lanes. Splitting the rim by that count (not by how many are active at
+    // each instant) keeps every event at the same height for its whole span.
+    final lanesOf = <Schedule, int>{};
+    for (var i = 0; i < visible.length;) {
+      var end = visible[i].$3;
+      var j = i + 1;
+      while (j < visible.length && visible[j].$2.isBefore(end)) {
+        if (visible[j].$3.isAfter(end)) end = visible[j].$3;
+        j++;
+      }
+      final group = visible.sublist(i, j);
+      final lanes = group.map((v) => laneOf[v.$1]!).reduce(math.max) + 1;
+      for (final v in group) {
+        lanesOf[v.$1] = lanes;
+      }
+      i = j;
+    }
     final cuts = <DateTime>{
       for (final v in visible) ...[v.$2, v.$3],
     }.toList()..sort();
@@ -362,10 +380,16 @@ class DialGeometry {
               .where((v) => !v.$2.isAfter(from) && !v.$3.isBefore(to))
               .toList()
             ..sort((a, b) => laneOf[a.$1]!.compareTo(laneOf[b.$1]!));
-      final n = active.length;
-      for (var k = 0; k < n; k++) {
-        final outer = radius - thickness * k / n;
-        final inner = radius - thickness * (k + 1) / n + (n > 1 ? 1 : 0);
+      if (active.isEmpty) continue;
+      final n = lanesOf[active.first.$1]!;
+      double edge(int lane) => radius - thickness * lane / n;
+      for (var k = 0; k < active.length; k++) {
+        // Each event keeps its own lane's outer edge (the top one reaches the
+        // rim) and grows inward over lanes nobody is using at the moment.
+        final outer = k == 0 ? radius : edge(laneOf[active[k].$1]!);
+        final inner = k + 1 < active.length
+            ? edge(laneOf[active[k + 1].$1]!) + 1
+            : trackInner;
         arcs.add(
           DialArc(
             active[k].$1,

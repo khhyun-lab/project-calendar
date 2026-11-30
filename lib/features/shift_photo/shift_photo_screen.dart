@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../models/shift_type.dart';
 import '../../stores/schedule_store.dart';
@@ -49,9 +50,51 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
         colorIndex: 1,
       ),
   ];
+
+  /// The user's name or employee number, kept so the next photo finds the
+  /// same row without asking.
+  static const nameKey = 'aios.roster.my_name.v1';
+  final myName = TextEditingController();
+
+  Future<void> _loadName() async {
+    try {
+      final saved = (await SharedPreferences.getInstance()).getString(nameKey);
+      if (saved != null && mounted && myName.text.isEmpty) myName.text = saved;
+    } catch (_) {}
+  }
+
+  Future<void> _saveName() async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(
+        nameKey,
+        myName.text.trim(),
+      );
+    } catch (_) {}
+  }
+
+  /// Picks the row of the saved name. Without one, or when it is not on the
+  /// photo, the user chooses from the list as before.
+  Future<void> findMyRow() async {
+    final name = myName.text.trim();
+    if (name.isEmpty || image == null || busy) return;
+    final match = ShiftPhotoParser.findPerson(words, name);
+    if (match == null) {
+      setState(() => error = '사진에서 ‘$name’을(를) 찾지 못했어요. 아래에서 내 줄을 직접 골라 주세요.');
+      return;
+    }
+    await selectPerson(match);
+  }
+
+  @override
+  void dispose() {
+    myName.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadName();
     for (final type in types) {
       mapping[type.name.toUpperCase()] = type;
       if (type.isOff) {
@@ -122,6 +165,7 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
     } finally {
       if (mounted) setState(() => loading = false);
     }
+    if (mounted) await findMyRow();
   }
 
   Future<void> selectPerson(RosterWord person) async {
@@ -294,7 +338,13 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final names = ShiftPhotoParser.names(words);
+    final names = [
+      ...ShiftPhotoParser.names(words),
+      // A name found by matching may be two joined words, not in the list.
+      if (selected case final s?
+          when !ShiftPhotoParser.names(words).contains(s))
+        s,
+    ];
     final parsed = cells;
     final unresolved = parsed.where((cell) => resolve(cell) == null).length;
     return Scaffold(
@@ -316,7 +366,26 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
               color: AppColors.secondaryLabel,
             ),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          TextField(
+            key: const ValueKey('roster-my-name'),
+            controller: myName,
+            textInputAction: TextInputAction.done,
+            decoration: InputDecoration(
+              labelText: '내 이름 또는 사번',
+              hintText: '예: 김민지',
+              helperText: '적어 두면 여러 사람이 있는 표에서도 내 줄만 찾아 읽어요.',
+              filled: true,
+              fillColor: AppColors.surface,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                borderSide: BorderSide.none,
+              ),
+            ),
+            onChanged: (_) => _saveName(),
+            onSubmitted: (_) => findMyRow(),
+          ),
+          const SizedBox(height: 14),
           FilledButton.icon(
             key: const ValueKey('roster-photo-pick'),
             onPressed: busy ? null : pick,
@@ -384,12 +453,19 @@ class _ShiftPhotoScreenState extends State<ShiftPhotoScreen> {
                     ],
                   ),
                   DropdownButtonFormField<int>(
-                    key: const ValueKey('roster-person'),
+                    // Rebuilt when the row is picked for the user, not only by hand.
+                    key: ValueKey(
+                      'roster-person-${selected == null ? -1 : names.indexOf(selected!)}',
+                    ),
                     initialValue: selected == null
                         ? null
                         : names.indexOf(selected!),
                     isExpanded: true,
-                    decoration: const InputDecoration(labelText: '내 이름 행 선택'),
+                    decoration: InputDecoration(
+                      labelText: myName.text.trim().isEmpty
+                          ? '내 이름 행 선택'
+                          : '내 줄 (다르면 다시 골라 주세요)',
+                    ),
                     items: [
                       for (var i = 0; i < names.length; i++)
                         DropdownMenuItem(

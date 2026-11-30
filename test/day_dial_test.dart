@@ -60,6 +60,40 @@ void main() {
     expect(shiftArcs.where((a) => a.closes), hasLength(1));
   });
 
+  test('an inner event keeps its height when a middle one ends first', () {
+    // Blue 17–21, orange 18–20:30 above green 19–20:45 — like a work block,
+    // a meeting and a call. Green must not jump outward when orange ends.
+    final g = DialGeometry.forDay(
+      day: day,
+      schedules: [
+        Schedule(id: 'blue', title: '근무', startTime: at(17), endTime: at(21)),
+        Schedule(
+          id: 'orange',
+          title: '회의',
+          startTime: at(18),
+          endTime: at(20.5),
+        ),
+        Schedule(
+          id: 'green',
+          title: '통화',
+          startTime: at(19),
+          endTime: at(20.75),
+        ),
+      ],
+      size: const Size(300, 300),
+    );
+    final green = g.arcs.where((a) => a.schedule.id == 'green').toList();
+    expect(green, hasLength(2)); // with orange, then after orange ends
+    expect(green.map((a) => a.outer).toSet(), hasLength(1));
+    expect(green.map((a) => a.inner).toSet(), {g.trackInner});
+    // Blue widens inward to meet green instead of leaving a gap.
+    final blueAfter = g.arcs.singleWhere(
+      (a) =>
+          a.schedule.id == 'blue' && (a.startAngle - angle(20.5)).abs() < 1e-9,
+    );
+    expect(blueAfter.inner, closeTo(green.first.outer + 1, 1e-9));
+  });
+
   test('range text names the neighbouring day for overnight events', () {
     final night = Schedule(
       id: 'n',

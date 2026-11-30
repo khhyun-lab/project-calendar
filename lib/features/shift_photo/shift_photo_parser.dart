@@ -50,6 +50,78 @@ class ShiftPhotoParser {
           .toList()
         ..sort((a, b) => a.cy.compareTo(b.cy));
 
+  /// Finds the row of the saved name (or employee number) among everything
+  /// read from the photo. OCR often drops a space, misreads one letter or the
+  /// roster masks a letter ("김*지"), so near matches count; the closest wins.
+  /// Names split in two ("김 민지") are tried joined with their neighbour.
+  static RosterWord? findPerson(List<RosterWord> words, String query) {
+    String norm(String t) =>
+        t.replaceAll(RegExp(r'[\s·.,:()\[\]]'), '').toUpperCase();
+    final target = norm(query);
+    if (target.length < 2) return null;
+    final candidates = <RosterWord>[];
+    final sorted = [...words]..sort((a, b) => a.x.compareTo(b.x));
+    for (final (i, w) in sorted.indexed) {
+      candidates.add(w);
+      for (final next in sorted.skip(i + 1)) {
+        if ((next.cy - w.cy).abs() > w.height * 0.5) continue;
+        if (next.x - (w.x + w.width) > w.height * 1.5) break;
+        candidates.add(
+          RosterWord(
+            '${w.text}${next.text}',
+            w.x,
+            w.y,
+            next.x + next.width - w.x,
+            w.height,
+            w.confidence < next.confidence ? w.confidence : next.confidence,
+          ),
+        );
+        break;
+      }
+    }
+    RosterWord? best;
+    var bestScore = 1 << 30;
+    for (final c in candidates) {
+      final text = norm(c.text);
+      if (text.isEmpty) continue;
+      int score;
+      if (text == target) {
+        score = 0;
+      } else if (text.length >= target.length && text.contains(target)) {
+        // "김민지(간호사)" or "12345김민지".
+        score = 1 + text.length - target.length;
+      } else {
+        final distance = _distance(text, target);
+        final allowed = target.length <= 3 ? 1 : 2;
+        if (distance > allowed) continue;
+        score = 10 + distance * 10;
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  /// Edit distance where a masked letter ("*") matches anything.
+  static int _distance(String a, String b) {
+    var previous = List<int>.generate(b.length + 1, (i) => i);
+    for (var i = 1; i <= a.length; i++) {
+      final current = [i, ...List<int>.filled(b.length, 0)];
+      for (var j = 1; j <= b.length; j++) {
+        final same = a[i - 1] == b[j - 1] || a[i - 1] == '*' || b[j - 1] == '*';
+        current[j] = [
+          previous[j] + 1,
+          current[j - 1] + 1,
+          previous[j - 1] + (same ? 0 : 1),
+        ].reduce((x, y) => x < y ? x : y);
+      }
+      previous = current;
+    }
+    return previous[b.length];
+  }
+
   static List<RosterWord> columns(
     List<RosterWord> words,
     RosterWord name,

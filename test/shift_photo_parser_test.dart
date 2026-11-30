@@ -53,6 +53,29 @@ void main() {
       throwsArgumentError,
     );
   });
+  test('the saved name finds its row despite OCR slips, masks and spacing', () {
+    final roster = [
+      word('이름', 0.02, 0.1),
+      word('김민지', 0.02, 0.2),
+      word('김민수', 0.02, 0.3),
+      word('이', 0.02, 0.4),
+      word('서연', 0.06, 0.4),
+      word('박*희', 0.02, 0.5),
+      word('2024017', 0.02, 0.6),
+      word('D', 0.2, 0.2),
+    ];
+    RosterWord? find(String q) => ShiftPhotoParser.findPerson(roster, q);
+    expect(find('김민지')!.cy, closeTo(0.2125, 1e-9));
+    // One wrong letter still picks the closest, not the other 김민.
+    expect(find('김민시')!.text, '김민지');
+    expect(find('김민수')!.text, '김민수');
+    expect(find('이서연')!.cy, closeTo(0.4125, 1e-9)); // split in two
+    expect(find('박영희')!.text, '박*희'); // masked letter
+    expect(find('2024017')!.text, '2024017'); // employee number
+    expect(find('최하늘'), isNull);
+    expect(find('김'), isNull);
+  });
+
   test('only selected employee row maps to observed calendar columns', () {
     final result = ShiftPhotoParser.parse(words, name, DateTime(2026, 11));
     expect(result.map((c) => c.day), [1, 2, 3]);
