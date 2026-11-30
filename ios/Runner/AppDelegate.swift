@@ -181,21 +181,9 @@ private final class NativeGlassTabsPlugin: NSObject, FlutterPlugin {
         }
       }
     #endif
-    case "hasPaymentShortcut":
-      let key = registrar.lookupKey(forAsset: "assets/shortcuts/AIOS-Payment-Auto.shortcut")
-      result(Bundle.main.url(forResource: key, withExtension: nil) != nil)
-    case "sharePaymentShortcut":
-      let key = registrar.lookupKey(forAsset: "assets/shortcuts/AIOS-Payment-Auto.shortcut")
-      guard let url = Bundle.main.url(forResource: key, withExtension: nil),
-            let parent = registrar.viewController else {
-        result(FlutterError(code: "shortcut_missing", message: "설치 파일을 열지 못했어요.", details: nil))
-        return
-      }
-      let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-      controller.popoverPresentationController?.sourceView = parent.view
-      controller.popoverPresentationController?.sourceRect = CGRect(x: parent.view.bounds.midX, y: parent.view.bounds.midY, width: 1, height: 1)
-      parent.present(controller, animated: true)
-      result(true)
+    case "openShortcuts":
+      guard let url = URL(string: "shortcuts://") else { result(false); return }
+      UIApplication.shared.open(url) { opened in result(opened) }
     case "select":
       if #available(iOS 26.0, *), let tabs = selection as? GlassTabSelection,
          let index = call.arguments as? Int, (0..<4).contains(index) {

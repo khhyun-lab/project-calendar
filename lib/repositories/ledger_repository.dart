@@ -33,7 +33,8 @@ class LedgerDatabase implements LedgerRepository {
   static const inboxSchema = '''CREATE TABLE IF NOT EXISTS payment_inbox (
     id TEXT PRIMARY KEY NOT NULL, body TEXT NOT NULL, source_app TEXT NOT NULL,
     received_ms INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending', fingerprint TEXT, reason TEXT
+    status TEXT NOT NULL DEFAULT 'pending', fingerprint TEXT, reason TEXT,
+    channel TEXT
   )''';
 
   Future<Database> _open() async {
@@ -69,6 +70,17 @@ class LedgerDatabase implements LedgerRepository {
           );
         }
         await db.execute(inboxSchema);
+        // The iOS automation adds these too; whichever opens first wins.
+        final inboxColumns = (await db.rawQuery(
+          'PRAGMA table_info(payment_inbox)',
+        )).map((row) => row['name']).toSet();
+        for (final column in ['fingerprint', 'reason', 'channel']) {
+          if (!inboxColumns.contains(column)) {
+            await db.execute(
+              'ALTER TABLE payment_inbox ADD COLUMN $column TEXT',
+            );
+          }
+        }
         await db.execute(
           'CREATE INDEX IF NOT EXISTS ledger_date ON ledger_entries(date_ms)',
         );

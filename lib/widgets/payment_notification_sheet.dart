@@ -1,9 +1,9 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
-import '../services/native_glass_tabs.dart';
+import 'payment_automation_guide.dart';
+import '../features/statement_import/statement_import_screen.dart';
 
 import '../models/payment_notification.dart';
 import '../stores/ledger_store.dart';
@@ -41,7 +41,7 @@ class PaymentNotificationSheet extends StatefulWidget {
 
 class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
   final _text = TextEditingController();
-  String? _error;
+  String? _error, _notice;
   bool _reviewing = false;
   @override
   void dispose() {
@@ -125,58 +125,44 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
               ),
               const SizedBox(height: 10),
               Text(
-                '한 번 연결하면 결제 알림이 자동으로 기록돼요. 확인이 필요한 것만 여기 남아요.',
+                '카드 결제 문자나 앱 알림이 오면 자동으로 적어 둘게요. 같은 결제가 문자와 앱 알림으로 둘 다 와도 한 번만 기록해요. 확인이 필요한 것만 여기 남아요.',
                 style: TextStyle(
                   fontSize: 14,
                   height: 1.5,
                   color: AppColors.secondaryLabel,
                 ),
               ),
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
-                const SizedBox(height: 20),
-                SizedBox(
-                  height: 52,
-                  child: FilledButton.icon(
-                    key: const ValueKey('payment-shortcut-install'),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.accent,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+              const SizedBox(height: 16),
+              SizedBox(
+                height: 48,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('payment-statement-import'),
+                  style: OutlinedButton.styleFrom(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.card),
                     ),
-                    onPressed: () async {
-                      try {
-                        await NativeGlassTabs.channel.invokeMethod(
-                          'sharePaymentShortcut',
-                        );
-                      } on PlatformException {
-                        if (mounted) {
-                          setState(
-                            () => _error = '설치 파일을 열지 못했어요. 다시 시도해 주세요.',
+                  ),
+                  onPressed: widget.store.saving
+                      ? null
+                      : () async {
+                          final count = await StatementImportScreen.show(
+                            context,
+                            widget.store,
                           );
-                        }
-                      } on MissingPluginException {
-                        if (mounted) {
-                          setState(() => _error = 'iPhone 앱에서 설치 파일을 열어 주세요.');
-                        }
-                      }
-                    },
-                    icon: const Icon(
-                      CupertinoIcons.arrow_down_to_line,
-                      size: 18,
-                    ),
-                    label: const Text('단축어 설치 파일 열기'),
-                  ),
+                          if (count != null && mounted) {
+                            setState(() => _notice = '$count건을 가계부에 넣었어요.');
+                          }
+                        },
+                  icon: const Icon(CupertinoIcons.photo_on_rectangle, size: 18),
+                  label: const Text('사용내역 캡처로 한꺼번에 넣기'),
                 ),
-                const SizedBox(height: 10),
+              ),
+              if (_notice != null) ...[
+                const SizedBox(height: 8),
                 Text(
-                  '파일을 단축어에 추가한 뒤 사용할 금융 앱과 알림 자동화를 한 번 설정해 주세요. 은행 알림을 직접 입력할 필요는 없어요.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: AppColors.secondaryLabel,
-                  ),
+                  _notice!,
+                  key: const ValueKey('payment-notice'),
+                  style: TextStyle(fontSize: 13, color: AppColors.accent),
                 ),
               ],
               if (widget.store.inbox.isNotEmpty) ...[
@@ -262,11 +248,24 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                     ),
                   ),
               ],
-              const SizedBox(height: 22),
+              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS) ...[
+                const SizedBox(height: 12),
+                ExpansionTile(
+                  key: const ValueKey('payment-guide'),
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.only(bottom: 8),
+                  initiallyExpanded: widget.store.inbox.isEmpty,
+                  title: const Text(
+                    '자동 기록 설정하기',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  children: const [PaymentAutomationGuide()],
+                ),
+              ],
               ExpansionTile(
                 tilePadding: EdgeInsets.zero,
                 key: const ValueKey('payment-manual-expand'),
-                title: const Text('알림 문구 붙여넣기', style: TextStyle(fontSize: 14)),
+                title: const Text('문자·알림 붙여넣기', style: TextStyle(fontSize: 15)),
                 children: [
                   TextField(
                     key: const ValueKey('payment-notification-text'),
@@ -315,32 +314,6 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
-              if (!kIsWeb && defaultTargetPlatform == TargetPlatform.iOS)
-                ExpansionTile(
-                  tilePadding: EdgeInsets.zero,
-                  childrenPadding: const EdgeInsets.only(bottom: 12),
-                  title: const Text(
-                    '은행·카드사 알림 연결하기',
-                    style: TextStyle(fontSize: 15),
-                  ),
-                  children: [
-                    Text(
-                      '1. 위 설치 파일을 단축어에 추가하세요. 공유 화면에서 단축어로 열거나 파일에 저장한 뒤 여세요.\n\n'
-                      '2. 단축어 편집 → 자동화 → 알림에서 사용할 은행·카드사 앱을 선택하고, 승인·결제 등 관련 알림으로 필터링하세요. 제목·부제·본문 중 결제 정보가 담긴 내용을 단축어 입력에 연결하세요.\n\n'
-                      '3. AIOS의 ‘결제 알림 자동 기록’ 동작에 알림 입력이 연결되어 있는지 확인하고 자동화를 활성화하세요. 기기에서 허용하는 경우 사용자 확인 없이 실행하도록 설정하세요. 이 설정은 금융 앱마다 처음 한 번 필요해요.\n\n'
-                      '알림 식별자를 연결한다면 거래마다 달라지는 고유 값만 사용하세요. 카드번호나 앱 이름 같은 고정 값은 넣지 마세요. 가능하면 원래 수신 시각도 연결하세요.\n\n'
-                      '이후 명확한 원화 결제는 앱을 열지 않아도 즉시 저장돼요. 취소·환불·외화·불명확한 알림과 중복 가능성이 있는 문구는 확인 대기로 남아요. 날짜가 없으면 알림 수신일 기준으로 기록해요.\n\n'
-                      'iOS 27의 알림 자동화와 알림 본문 공개가 필요해요. 실물 카드 결제도 선택한 금융 앱이 알림을 보내면 전달할 수 있지만, 모든 금융사 형식이 자동 저장되는 것은 아니에요. 알림 식별자나 원래 수신 시각을 제공할 수 있으면 연결해 주세요. 이전 iOS나 연결하지 않은 알림은 아래의 직접 입력을 사용할 수 있어요.',
-
-                      style: TextStyle(
-                        fontSize: 13,
-                        height: 1.5,
-                        color: AppColors.secondaryLabel,
-                      ),
-                    ),
-                  ],
-                ),
             ],
           ),
         ),
