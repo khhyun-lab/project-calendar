@@ -682,7 +682,7 @@ class _ShiftScreenState extends State<ShiftScreen> {
                 _tool(
                   const ValueKey('shift-tool-swaps'),
                   CupertinoIcons.arrow_2_squarepath,
-                  '교환 기록',
+                  '근무 교환',
                   () => _openWork(WorkTab.swaps),
                 ),
                 _tool(

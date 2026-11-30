@@ -526,7 +526,7 @@ class _WorkScreenState extends State<WorkScreen> {
     ];
   }
 
-  // ── 교환 기록 ──────────────────────────────────────────────────────
+  // ── 근무 교환 ──────────────────────────────────────────────────────
 
   Future<void> _addSwap() async {
     final result = await Navigator.of(context).push<(ShiftSwap, ShiftType?)>(
@@ -560,7 +560,7 @@ class _WorkScreenState extends State<WorkScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 13),
           child: Text(
-            '교환 기록 추가',
+            '근무 교환 추가',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 17, color: AppColors.accent),
           ),
@@ -647,7 +647,7 @@ class _WorkScreenState extends State<WorkScreen> {
             children: const {
               WorkTab.pay: Text('급여'),
               WorkTab.leave: Text('연차'),
-              WorkTab.swaps: Text('교환 기록'),
+              WorkTab.swaps: Text('근무 교환'),
             },
           ),
           const SizedBox(height: 8),
