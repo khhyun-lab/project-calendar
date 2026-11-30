@@ -572,9 +572,20 @@ class _WidgetDayDiskPainter extends CustomPainter {
     }
     final angle =
         -math.pi / 2 + (time.hour * 60 + time.minute) / 1440 * math.pi * 2;
+    final tip =
+        center + Offset(math.cos(angle), math.sin(angle)) * (radius + 3);
+    // A halo in the widget color keeps the hand visible over a red event.
     canvas.drawLine(
       center,
-      center + Offset(math.cos(angle), math.sin(angle)) * (radius + 3),
+      tip,
+      Paint()
+        ..color = tone.dark ? const Color(0xFF1C1C1E) : Colors.white
+        ..strokeWidth = 4.5
+        ..strokeCap = StrokeCap.round,
+    );
+    canvas.drawLine(
+      center,
+      tip,
       Paint()
         ..color = const Color(0xFFD1383B)
         ..strokeWidth = 1.5

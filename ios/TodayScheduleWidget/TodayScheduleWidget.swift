@@ -527,6 +527,7 @@ struct DaySectorShape: Shape {
 
 struct NativeDayDisk: View {
     let entry: SimpleEntry
+    @Environment(\.colorScheme) private var colorScheme
     /// Room around the disk for the hour labels.
     var inset: CGFloat = 40
     @Environment(\.widgetRenderingMode) private var renderingMode
@@ -563,11 +564,17 @@ struct NativeDayDisk: View {
                     }
                 }
                 let angle = -Double.pi / 2 + Double(entry.currentTimeMinutes) / 1440 * 2 * Double.pi
-                Path { path in
+                let hand = Path { path in
                     path.move(to: CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2))
                     path.addLine(to: CGPoint(x: geometry.size.width / 2 + cos(angle) * (radius + 3),
                                              y: geometry.size.height / 2 + sin(angle) * (radius + 3)))
                 }
+                // A halo in the background color keeps the hand visible over a red event.
+                if renderingMode == .fullColor {
+                    hand.stroke(colorScheme == .dark ? Color.black : Color.white,
+                                style: StrokeStyle(lineWidth: 4.5, lineCap: .round))
+                }
+                hand
                 .stroke(renderingMode == .accented ? Color.primary : Color(red: 0.82, green: 0.22, blue: 0.23),
                         style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
             }

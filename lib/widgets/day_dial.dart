@@ -595,16 +595,20 @@ class _NowPainter extends CustomPainter {
     if (!DateUtils.isSameDay(now, day)) return;
     final a = g.angleOf(now);
     final dir = Offset(math.cos(a), math.sin(a));
+    // A halo in the card color keeps the hand visible over a red event.
+    final halo = Paint()
+      ..color = AppColors.surface
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
     final paint = Paint()
       ..color = AppColors.destructive
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
-    canvas.drawLine(
-      g.center + dir * g.trackInner,
-      g.center + dir * g.radius,
-      paint,
-    );
-    canvas.drawCircle(g.center + dir * g.radius, 4, paint);
+    final from = g.center + dir * g.trackInner, to = g.center + dir * g.radius;
+    canvas.drawLine(from, to, halo);
+    canvas.drawCircle(to, 5.5, halo);
+    canvas.drawLine(from, to, paint);
+    canvas.drawCircle(to, 4, paint);
   }
 
   @override
