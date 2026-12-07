@@ -1,3 +1,5 @@
+import '../../pro/pro_store.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -110,6 +112,7 @@ class _StatementImportScreenState extends State<StatementImportScreen> {
       );
       if (ok) saved++;
     }
+    if (saved > 0) await ProStore.instance.consume(ProFeature.statementImport);
     if (!mounted) return;
     setState(() => _saving = false);
     if (saved == chosen.length) {

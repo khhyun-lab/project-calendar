@@ -1,3 +1,6 @@
+import '../pro/pro_gate.dart';
+import '../pro/pro_store.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -145,6 +148,13 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                   onPressed: widget.store.saving
                       ? null
                       : () async {
+                          if (!await ProGate.ensure(
+                                context,
+                                ProFeature.statementImport,
+                              ) ||
+                              !context.mounted) {
+                            return;
+                          }
                           final count = await StatementImportScreen.show(
                             context,
                             widget.store,
@@ -259,7 +269,28 @@ class _PaymentNotificationSheetState extends State<PaymentNotificationSheet> {
                     '자동 기록 설정하기',
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
                   ),
-                  children: const [PaymentAutomationGuide()],
+                  children: [
+                    if (ProStore.instance.canUse(ProFeature.paymentAutomation))
+                      const PaymentAutomationGuide()
+                    else
+                      ListTile(
+                        key: const ValueKey('payment-guide-locked'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
+                          CupertinoIcons.lock_fill,
+                          color: AppColors.accent,
+                        ),
+                        title: const Text('평생 이용권으로 쓸 수 있어요'),
+                        trailing: const Icon(CupertinoIcons.chevron_forward),
+                        onTap: () async {
+                          await ProGate.ensure(
+                            context,
+                            ProFeature.paymentAutomation,
+                          );
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                  ],
                 ),
               ],
               ExpansionTile(

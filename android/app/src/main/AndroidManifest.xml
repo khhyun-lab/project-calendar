@@ -11,6 +11,10 @@
         android:label="AIOS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Google's sample AdMob app id; replace before release. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713"/>
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>

@@ -52,3 +52,4 @@ app.*.map.json
 /supabase/.env*
 /supabase/.temp/
 *.p8
+ios/Flutter/AdMob.local.xcconfig

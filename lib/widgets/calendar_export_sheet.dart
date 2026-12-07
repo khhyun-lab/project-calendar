@@ -1,3 +1,5 @@
+import '../pro/pro_store.dart';
+
 import 'package:device_calendar/device_calendar.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -100,6 +102,7 @@ class _CalendarExportSheetState extends State<CalendarExportSheet> {
       await _exporter.saveSettings(settings);
       await widget.store.saved;
       final result = await _exporter.run(widget.store.schedules, settings);
+      await ProStore.instance.consume(ProFeature.calendarExport);
       if (!mounted) return;
       navigator.pop();
       messenger.showSnackBar(

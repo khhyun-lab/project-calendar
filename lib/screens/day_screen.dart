@@ -1,3 +1,6 @@
+import '../pro/pro_gate.dart';
+import '../pro/pro_store.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -125,6 +128,9 @@ class _DayScreenState extends State<DayScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _showLifePlan() async {
+    if (!await ProGate.ensure(context, ProFeature.lifePlan) || !mounted) {
+      return;
+    }
     final slot = await LifePlanSheet.show(
       context,
       _selectedDay,

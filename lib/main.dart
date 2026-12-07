@@ -1,3 +1,8 @@
+import 'dart:async';
+
+import 'pro/pro_services.dart';
+import 'pro/pro_store.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -56,6 +61,9 @@ void main() async {
   } catch (_) {
     /* Ring view remains available if the cached preference cannot load. */
   }
+  await ProStore.instance.load();
+  // Store check runs in the background; offline keeps the saved state.
+  unawaited(PurchaseService.instance.refresh(ProStore.instance));
   runApp(const ScheduleStartup());
 }
 

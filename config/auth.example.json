@@ -2,5 +2,9 @@
   "SUPABASE_URL": "",
   "SUPABASE_PUBLISHABLE_KEY": "",
   "AUTH_REDIRECT_URL": "aios-auth://login/callback",
-  "AUTH_PROVIDERS": "google,apple,kakao"
+  "AUTH_PROVIDERS": "google,apple,kakao",
+  "REVENUECAT_IOS_KEY": "",
+  "REVENUECAT_ANDROID_KEY": "",
+  "ADMOB_REWARDED_IOS": "",
+  "ADMOB_REWARDED_ANDROID": ""
 }

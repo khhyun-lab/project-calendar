@@ -1,3 +1,6 @@
+import '../pro/pro_gate.dart';
+import '../pro/pro_store.dart';
+
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -48,7 +51,9 @@ class _WidgetPreviewScreenState extends State<WidgetPreviewScreen> {
   }
 
   Future<void> _apply(WidgetSettings next) async {
+    if (!await ProGate.ensure(context, ProFeature.widgetStyle)) return;
     await _settings.save(next);
+    await ProStore.instance.consume(ProFeature.widgetStyle);
     unawaited(
       WidgetService.syncAllWidgets(store: widget.store)
           .catchError((Object _) => false),

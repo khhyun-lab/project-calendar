@@ -18,6 +18,8 @@ struct ImportPaymentNotificationIntent: AppIntent {
     let body = notificationText.trimmingCharacters(in: .whitespacesAndNewlines)
     guard !body.isEmpty, body.utf16.count <= 5000, sourceApp.utf16.count <= 80,
           notificationIdentifier.utf16.count <= 500 else { throw PaymentImportError.invalidInput }
+    // Part of the lifetime pass. Flutter keeps this flag current.
+    guard UserDefaults.standard.bool(forKey: "flutter.aios.pro.v1") else { return .result() }
     try PaymentAutomationDatabase.receive(body: body, source: sourceApp,
       identifier: notificationIdentifier, receivedAt: receivedAt)
     return .result()

@@ -1,3 +1,6 @@
+import '../../pro/pro_gate.dart';
+import '../../pro/pro_store.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -237,7 +240,31 @@ class _WorkScreenState extends State<WorkScreen> {
     }
   }
 
+  List<Widget> _payLocked() => [
+    const SizedBox(height: 24),
+    Icon(CupertinoIcons.lock_fill, size: 28, color: AppColors.accent),
+    const SizedBox(height: 10),
+    Text(
+      '급여 계산은 평생 이용권 기능이에요',
+      textAlign: TextAlign.center,
+      style: TextStyle(fontSize: 16, color: AppColors.label),
+    ),
+    const SizedBox(height: 16),
+    Center(
+      child: FilledButton(
+        key: const ValueKey('pay-unlock'),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.accent,
+          foregroundColor: Colors.white,
+        ),
+        onPressed: () => ProGate.ensure(context, ProFeature.pay),
+        child: const Text('열기'),
+      ),
+    ),
+  ];
+
   List<Widget> _payTab() {
+    if (!ProStore.instance.canUse(ProFeature.pay)) return _payLocked();
     final p = _work.pay;
     final e = estimatePay(_month, widget.store.schedules, _types.types, p);
     return [
@@ -637,7 +664,12 @@ class _WorkScreenState extends State<WorkScreen> {
       ),
     ),
     body: ListenableBuilder(
-      listenable: Listenable.merge([widget.store, _work, _types]),
+      listenable: Listenable.merge([
+        widget.store,
+        _work,
+        _types,
+        ProStore.instance,
+      ]),
       builder: (context, _) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [

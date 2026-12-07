@@ -1,0 +1,4 @@
+// Google's sample AdMob app id. Put the real one in AdMob.local.xcconfig:
+//   ADMOB_APP_ID = ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY
+ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
+#include? "AdMob.local.xcconfig"

@@ -1,3 +1,6 @@
+import '../pro/pro_gate.dart';
+import '../pro/pro_store.dart';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
@@ -438,6 +441,24 @@ class _ShiftScreenState extends State<ShiftScreen> {
       _shiftTypes,
     );
     if (!mounted || shifts == null || shifts.isEmpty) return;
+    // Up to about three months is free; longer runs need the pass.
+    final days = shifts
+        .map((s) => s.startTime)
+        .reduce((a, b) => a.isAfter(b) ? a : b)
+        .difference(
+          shifts
+              .map((s) => s.startTime)
+              .reduce((a, b) => a.isBefore(b) ? a : b),
+        )
+        .inDays;
+    final long = days > 93;
+    if (long) {
+      if (!await ProGate.ensure(context, ProFeature.longRepeat) || !mounted) {
+        return;
+      }
+      await ProStore.instance.consume(ProFeature.longRepeat);
+      if (!mounted) return;
+    }
     widget.store.replaceShiftsForDays(shifts);
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text('근무 ${shifts.length}일을 입력했어요')));
@@ -650,16 +671,25 @@ class _ShiftScreenState extends State<ShiftScreen> {
                   const ValueKey('shift-tool-photo'),
                   CupertinoIcons.camera,
                   '사진 입력',
-                  () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ShiftPhotoScreen(
-                        store: widget.store,
-                        month: _currentMonth,
-                        types: _shiftTypes,
+                  () async {
+                    if (!await ProGate.ensure(context, ProFeature.shiftPhoto) ||
+                        !context.mounted) {
+                      return;
+                    }
+                    final saved = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ShiftPhotoScreen(
+                          store: widget.store,
+                          month: _currentMonth,
+                          types: _shiftTypes,
+                        ),
                       ),
-                    ),
-                  ),
+                    );
+                    if (saved == true) {
+                      await ProStore.instance.consume(ProFeature.shiftPhoto);
+                    }
+                  },
                 ),
                 _tool(
                   const ValueKey('shift-tool-repeat'),

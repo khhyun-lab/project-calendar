@@ -14,6 +14,8 @@ import '../widgets/app_glass.dart';
 import '../widgets/calendar_export_sheet.dart';
 import '../widgets/calendar_import_sheet.dart';
 import 'widget_preview_screen.dart';
+import '../pro/pro_gate.dart';
+import '../pro/pro_store.dart';
 
 class SettingsScreen extends StatelessWidget {
   final ScheduleStore store;
@@ -286,6 +288,24 @@ class SettingsScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
+          ListenableBuilder(
+            listenable: ProStore.instance,
+            builder: (context, _) => _section(null, [
+              _row(
+                icon: CupertinoIcons.star_fill,
+                color: const Color(0xFFFFB800),
+                title: '평생 이용권',
+                trailing: Text(
+                  ProStore.instance.purchased ? '이용 중' : '',
+                  style: TextStyle(
+                    fontSize: 15,
+                    color: AppColors.secondaryLabel,
+                  ),
+                ),
+                onTap: () => ProScreen.show(context),
+              ),
+            ]),
+          ),
           _section(null, [
             _row(
               icon: CupertinoIcons.calendar,
@@ -297,7 +317,12 @@ class SettingsScreen extends StatelessWidget {
               icon: CupertinoIcons.calendar_badge_plus,
               color: const Color(0xFFFF9500),
               title: '기기 캘린더로 내보내기',
-              onTap: () => CalendarExportSheet.show(context, store),
+              onTap: () async {
+                if (await ProGate.ensure(context, ProFeature.calendarExport) &&
+                    context.mounted) {
+                  await CalendarExportSheet.show(context, store);
+                }
+              },
             ),
             _row(
               icon: CupertinoIcons.square_grid_2x2,

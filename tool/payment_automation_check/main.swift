@@ -10,17 +10,20 @@ func check(_ ok: Bool, _ name: String) {
 }
 
 let calendar = Calendar(identifier: .gregorian)
-let now = calendar.date(from: DateComponents(year: 2026, month: 11, day: 30, hour: 12, minute: 35))!
+let now = calendar.date(bySettingHour: 12, minute: 35, second: 0, of: Date().addingTimeInterval(-86400))!
+
+// Message dates follow `now`, so the 7 day receive window always holds.
+let md = "\(calendar.component(.month, from: now))/\(calendar.component(.day, from: now))"
 
 // MARK: parser
 
 let samples: [(String, String, Int64?, String?)] = [
-  ("신한 문자", "[Web발신]\n신한카드(1234)승인\n홍*동\n12,300원(일시불)\n11/30 12:34\n스타벅스강남\n누적1,234,560원", 12300, "스타벅스강남"),
-  ("국민 문자", "[Web발신]\nKB국민카드1*2*승인\n홍*동님\n8,500원 일시불\n11/30 12:30\nGS25역삼점\n누적523,000원", 8500, "GS25역삼점"),
+  ("신한 문자", "[Web발신]\n신한카드(1234)승인\n홍*동\n12,300원(일시불)\n\(md) 12:34\n스타벅스강남\n누적1,234,560원", 12300, "스타벅스강남"),
+  ("국민 문자", "[Web발신]\nKB국민카드1*2*승인\n홍*동님\n8,500원 일시불\n\(md) 12:30\nGS25역삼점\n누적523,000원", 8500, "GS25역삼점"),
   ("앱 알림 가맹점 표기", "신한카드 승인\n12,300원 일시불\n가맹점: 스타벅스 강남점", 12300, "스타벅스 강남점"),
   ("체크카드 앱 알림", "카카오뱅크 체크카드 결제\n4,800원\n사용처: 메가커피 선릉", 4800, "메가커피 선릉"),
-  ("체크카드 문자", "[Web발신]\nKB국민체크(1234)\n홍*동님\n11/30 12:34\n4,800원\n메가커피선릉 사용", 4800, "메가커피선릉"),
-  ("취소는 저장 안 함", "[Web발신]\n신한카드(1234)승인취소\n홍*동\n12,300원\n11/30 12:40\n스타벅스강남", nil, nil),
+  ("체크카드 문자", "[Web발신]\nKB국민체크(1234)\n홍*동님\n\(md) 12:34\n4,800원\n메가커피선릉 사용", 4800, "메가커피선릉"),
+  ("취소는 저장 안 함", "[Web발신]\n신한카드(1234)승인취소\n홍*동\n12,300원\n\(md) 12:40\n스타벅스강남", nil, nil),
   ("해외 결제는 확인", "[Web발신]\n삼성카드 해외승인\nUSD 12.00\nAMAZON", nil, nil),
   ("광고는 저장 안 함", "결제하면 최대 5,000원 캐시백 이벤트!", nil, nil),
 ]
@@ -99,7 +102,7 @@ do {
   let db = fresh("noise")
   receive(db, "[Web발신]\n(광고) 이번 주말 전 품목 30% 할인! 10,000원 쿠폰\n무료수신거부 080-000-0000", "결제 알림", "ad", minute: 0)
   receive(db, "[Web발신]\n인증번호 [123456]를 입력해 주세요", "결제 알림", "otp", minute: 0)
-  receive(db, "[Web발신]\n신한카드(1234)승인취소\n홍*동\n12,300원\n11/30 12:40\n스타벅스강남", "결제 알림", "cancel", minute: 0)
+  receive(db, "[Web발신]\n신한카드(1234)승인취소\n홍*동\n12,300원\n\(md) 12:40\n스타벅스강남", "결제 알림", "cancel", minute: 0)
   check(rows(db, "SELECT id FROM payment_inbox WHERE status = 'ignored'").count == 2, "광고·인증번호 문자는 조용히 무시")
   check(rows(db, "SELECT id FROM payment_inbox WHERE status = 'pending'").count == 1, "승인취소는 확인 대기로 알려 줌")
   check(rows(db, "SELECT id FROM ledger_entries").isEmpty, "아무것도 저장 안 함")
